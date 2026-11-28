@@ -5,5 +5,5 @@ metadata:
   name: gitea-shared-storage
 spec:
   source:
-    persistentVolumeClaimName: gitea-shared-storage
+    volumeSnapshotContentName: gitea-shared-storage
   volumeSnapshotClassName: csi-cephfsplugin-snapclass
