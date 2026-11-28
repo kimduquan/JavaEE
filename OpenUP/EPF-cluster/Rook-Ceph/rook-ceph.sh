@@ -38,6 +38,9 @@ $helm --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} upgrade --install ceph-csi-drivers
 $kubectl --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} wait -n rook-ceph -l app=rook-ceph.rbd.csi.ceph.com-ctrlplugin pod --for condition=Ready --timeout=1200s
 $kubectl --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} wait -n rook-ceph -l app=rook-ceph.cephfs.csi.ceph.com-ctrlplugin pod --for condition=Ready --timeout=1200s
 
+$kubectl --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} apply -f ../../Rook-Ceph/external/rbd-snapshotclass.yaml
+$kubectl --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} apply -f ../../Rook-Ceph/external/cephfs-snapshotclass.yaml
+
 . ../../Rook-Ceph/external/export-env.sh
 
 export KUBECONFIG=$EPF_CLUSTER_KUBE_CONFIG
