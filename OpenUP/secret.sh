@@ -138,5 +138,11 @@ else
 			--from-literal=scylladb-password=${DEFAULT_PASSWORD} \
 			--dry-run=client -o yaml > "$SECRET_FILE"
 		$kubectl apply -f "$SECRET_FILE"
+	elif [ "$SECRET" = "mongodb" ]; then
+		$kubectl create secret generic $SECRET \
+			--from-literal=mongodb-root-password=${DEFAULT_PASSWORD} \
+			--from-literal=mongodb-replica-set-key=${DEFAULT_PASSWORD} \
+			--dry-run=client -o yaml > "$SECRET_FILE"
+		$kubectl apply -f "$SECRET_FILE"
 	fi
 fi
