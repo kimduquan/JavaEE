@@ -12,7 +12,7 @@
 ## @param global.defaultStorageClass Global default StorageClass for Persistent Volume(s)
 ## @param global.storageClass DEPRECATED: use global.defaultStorageClass instead
 ## @param global.namespaceOverride Override the namespace for resource deployed by the chart, but can itself be overridden by the local namespaceOverride
-## @param global.defaultFips Default value for the FIPS configuration (allowed values: '', restricted, relaxed, off). Can be overriden by the 'fips' object
+## @param global.defaultFips Default value for the FIPS configuration (allowed values: '', restricted, relaxed, off). Can be overridden by the 'fips' object
 ##
 global:
   imageRegistry: ""
@@ -183,7 +183,7 @@ auth:
   ## @param auth.rootPassword MongoDB(&reg;) root password
   ## ref: https://github.com/bitnami/containers/tree/main/bitnami/mongodb#setting-the-root-user-and-password-on-first-run
   ##
-  rootPassword: "090323508"
+  rootPassword: ""
   ## MongoDB(&reg;) custom users and databases
   ## ref: https://github.com/bitnami/containers/tree/main/bitnami/mongodb#creating-a-user-and-database-on-first-run
   ## @param auth.usernames List of custom users to be created during the initialization
@@ -202,11 +202,11 @@ auth:
   database: ""
   ## @param auth.replicaSetKey Key used for authentication in the replicaset (only when `architecture=replicaset`)
   ##
-  replicaSetKey: "090323508"
+  replicaSetKey: ""
   ## @param auth.existingSecret Existing secret with MongoDB(&reg;) credentials (keys: `mongodb-passwords`, `mongodb-root-password`, `mongodb-metrics-password`, `mongodb-replica-set-key`)
   ## NOTE: When it's set the previous parameters are ignored.
   ##
-  existingSecret: ""
+  existingSecret: "mongodb"
 tls:
   ## @param tls.enabled Enable MongoDB(&reg;) TLS support between nodes in the cluster as well as between mongo clients and nodes
   ##
@@ -257,7 +257,7 @@ tls:
     ## NOTE: When it's set it will disable certificate self-generation from existing CA.
     ##
     existingSecret: ""
-  ## Bitnami Nginx image
+  ## Bitnami NGINX image
   ## @param tls.image.registry [default: REGISTRY_NAME] Init container TLS certs setup image registry
   ## @param tls.image.repository [default: REPOSITORY_NAME/nginx] Init container TLS certs setup image repository
   ## @skip tls.image.tag Init container TLS certs setup image tag (immutable tags are recommended)
@@ -660,7 +660,7 @@ containerPorts:
 ## @param livenessProbe.successThreshold Success threshold for livenessProbe
 ##
 livenessProbe:
-  enabled: false
+  enabled: true
   initialDelaySeconds: 30
   periodSeconds: 20
   timeoutSeconds: 10
@@ -676,7 +676,7 @@ livenessProbe:
 ## @param readinessProbe.successThreshold Success threshold for readinessProbe
 ##
 readinessProbe:
-  enabled: false
+  enabled: true
   initialDelaySeconds: 5
   periodSeconds: 10
   timeoutSeconds: 5
@@ -820,7 +820,7 @@ service:
   ## ref: https://kubernetes.io/docs/tasks/access-application-cluster/configure-cloud-provider-firewall/#restrict-access-for-loadbalancer-service
   ##
   loadBalancerSourceRanges: []
-  ## @param service.allocateLoadBalancerNodePorts Wheter to allocate node ports when service type is LoadBalancer
+  ## @param service.allocateLoadBalancerNodePorts Whether to allocate node ports when service type is LoadBalancer
   ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#load-balancer-nodeport-allocation
   ##
   allocateLoadBalancerNodePorts: true
@@ -1041,7 +1041,7 @@ externalAccess:
     ## @param externalAccess.service.annotations Service annotations for external access. These annotations are common for all services created.
     ##
     annotations: {}
-    ## @param externalAccess.service.annotationsList Service annotations for eache external service. This value contains a list allowing different annotations per each external service.
+    ## @param externalAccess.service.annotationsList Service annotations for each external service. This value contains a list allowing different annotations per each external service.
     ## Eg:
     ##   annotationsList:
     ##     - external-dns.alpha.kubernetes.io/hostname: mongodb-0.example.com
@@ -1095,7 +1095,7 @@ externalAccess:
       ## - 10.10.10.0/24
       ##
       loadBalancerSourceRanges: []
-      ## @param externalAccess.hidden.service.allocateLoadBalancerNodePorts Wheter to allocate node ports when service type is LoadBalancer
+      ## @param externalAccess.hidden.service.allocateLoadBalancerNodePorts Whether to allocate node ports when service type is LoadBalancer
       ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#load-balancer-nodeport-allocation
       ##
       allocateLoadBalancerNodePorts: true
@@ -1329,9 +1329,11 @@ networkPolicy:
   ingressPodMatchLabels: {}
   ## @param networkPolicy.ingressNSMatchLabels [object] Labels to match to allow traffic from other namespaces. Ignored if `networkPolicy.allowExternal` is true.
   ## @param networkPolicy.ingressNSPodMatchLabels [object] Pod labels to match to allow traffic from other namespaces. Ignored if `networkPolicy.allowExternal` is true.
+  ## @param networkPolicy.ingressReleaseMatchLabels [object] Labels to match pods in the same release to allow traffic from. Ignored if `networkPolicy.allowExternal` is true.
   ##
   ingressNSMatchLabels: {}
   ingressNSPodMatchLabels: {}
+  ingressReleaseMatchLabels: {}
 persistence:
   ## @param persistence.enabled Enable MongoDB(&reg;) data persistence using PVC
   ##
@@ -1545,14 +1547,6 @@ backup:
       ## and one PV for multiple services.
       ##
       subPath: ""
-      ## Fine tuning for volumeClaimTemplates
-      ##
-      volumeClaimTemplates:
-        ## @param backup.cronjob.storage.volumeClaimTemplates.selector A label query over volumes to consider for binding (e.g. when using local volumes)
-        ## A label query over volumes to consider for binding (e.g. when using local volumes)
-        ## See https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.20/#labelselector-v1-meta for more details
-        ##
-        selector: {}
 ## @section RBAC parameters
 ##
 
@@ -2118,7 +2112,7 @@ hidden:
   ## @param hidden.extraEnvVarsSecret Name of existing Secret containing extra env vars (in case of sensitive data)
   ##
   extraEnvVarsSecret: ""
-  ## @param hidden.annotations Additional labels to be added to thehidden node statefulset
+  ## @param hidden.annotations Additional labels to be added to the hidden node statefulset
   ##
   annotations: {}
   ## @param hidden.labels Annotations to be added to the hidden node statefulset
@@ -2690,7 +2684,7 @@ metrics:
     ##
     labels: {}
     ## @param metrics.serviceMonitor.selector Prometheus instance selector labels
-    ## ref: https://github.com/bitnami/charts/tree/main/bitnami/prometheus-operator#prometheus-configuration
+    ## ref: https://techdocs.broadcom.com/us/en/vmware-tanzu/bitnami-secure-images/bitnami-secure-images/services/bsi-app-doc/apps-charts-kube-prometheus-index.html#-additional-scrape-configurations
     ##
     selector: {}
     ## @param metrics.serviceMonitor.honorLabels Specify honorLabels parameter to add the scrape endpoint
@@ -2727,3 +2721,850 @@ metrics:
     ##     summary: High request latency
     ##
     rules: []
+## @section MCP (Model Context Protocol) Parameters
+
+## MCP MongoDB configuration
+##
+mcp:
+  ## @param mcp.enabled Enable MCP MongoDB deployment
+  ##
+  enabled: false
+  ## @param mcp.useRootCredentials Use MongoDB root credentials for MCP. If false, users must provide their own credentials via MONGODB_USERNAME, MONGODB_PASSWORD and MONGODB_DATABASE env. vars
+  ##
+  useRootCredentials: true
+  ## @param mcp.readOnly Enable read-only mode for MCP MongoDB server
+  ##
+  readOnly: true
+  ## @param mcp.replicaCount Number of MCP MongoDB replicas
+  ##
+  replicaCount: 1
+  ## Bitnami MCP MongoDB image
+  ## @param mcp.image.registry [default: REGISTRY_NAME] MCP MongoDB image registry
+  ## @param mcp.image.repository [default: REPOSITORY_NAME/mcp-mongodb] MCP MongoDB image repository
+  ## @skip mcp.image.tag MCP MongoDB image tag (immutable tags are recommended)
+  ## @param mcp.image.digest MCP MongoDB image digest in the way sha256:aa.... Please note this parameter, if set, will override the tag
+  ## @param mcp.image.pullPolicy MCP MongoDB image pull policy
+  ## @param mcp.image.pullSecrets MCP MongoDB image pull secrets
+  ##
+  image:
+    registry: registry-1.docker.io
+    repository: bitnami/mcp-mongodb
+    tag: latest
+    digest: ""
+    pullPolicy: IfNotPresent
+    pullSecrets: []
+  ## @param mcp.containerPorts.http MCP MongoDB HTTP container port
+  ##
+  containerPorts:
+    http: 8000
+  ## @param mcp.extraContainerPorts Optionally specify extra list of additional container ports
+  ## e.g:
+  ## extraContainerPorts:
+  ##   - name: myservice
+  ##     containerPort: 9090
+  ##
+  extraContainerPorts: []
+  ## @param mcp.command Override default container command (useful when using custom images)
+  ##
+  command: []
+  ## @param mcp.args Override default container args (useful when using custom images)
+  ##
+  args: []
+  ## @param mcp.extraArgs Add extra arguments to the default args
+  ## Example:
+  ## extraArgs:
+  ##   - name: --maxPoolSize
+  ##     value: "10"
+  ##
+  extraArgs: []
+  ## @param mcp.automountServiceAccountToken Mount Service Account token in pod
+  ##
+  automountServiceAccountToken: true
+  ## @param mcp.hostAliases MCP MongoDB pods host aliases
+  ## https://kubernetes.io/docs/concepts/services-networking/add-entries-to-pod-etc-hosts-with-host-aliases/
+  ##
+  hostAliases: []
+  ## @param mcp.podLabels Extra labels for MCP MongoDB pods
+  ## ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+  ##
+  podLabels: {}
+  ## @param mcp.podAnnotations Annotations for MCP MongoDB pods
+  ## ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
+  ##
+  podAnnotations: {}
+  ## @param mcp.podAffinityPreset Pod affinity preset. Ignored if `mcp.affinity` is set. Allowed values: `soft` or `hard`
+  ## ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
+  ##
+  podAffinityPreset: ""
+  ## @param mcp.podAntiAffinityPreset Pod anti-affinity preset. Ignored if `mcp.affinity` is set. Allowed values: `soft` or `hard`
+  ## ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#inter-pod-affinity-and-anti-affinity
+  ##
+  podAntiAffinityPreset: soft
+  ## Node affinity preset
+  ## ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity
+  ## @param mcp.nodeAffinityPreset.type Node affinity preset type. Ignored if `mcp.affinity` is set. Allowed values: `soft` or `hard`
+  ## @param mcp.nodeAffinityPreset.key Node label key to match. Ignored if `mcp.affinity` is set
+  ## @param mcp.nodeAffinityPreset.values Node label values to match. Ignored if `mcp.affinity` is set
+  ##
+  nodeAffinityPreset:
+    type: ""
+    key: ""
+    values: []
+  ## @param mcp.affinity Affinity for MCP MongoDB pods assignment
+  ## ref: https://kubernetes.io/docs/concepts/configuration/assign-pod-node/#affinity-and-anti-affinity
+  ## NOTE: `mcp.podAffinityPreset`, `mcp.podAntiAffinityPreset`, and `mcp.nodeAffinityPreset` will be ignored when it's set
+  ##
+  affinity: {}
+  ## @param mcp.nodeSelector Node labels for MCP MongoDB pods assignment
+  ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/assign-pods-nodes/
+  ##
+  nodeSelector: {}
+  ## @param mcp.tolerations Tolerations for MCP MongoDB pods assignment
+  ## ref: https://kubernetes.io/docs/concepts/configuration/taint-and-toleration/
+  ##
+  tolerations: []
+  ## @param mcp.updateStrategy.type MCP MongoDB deployment strategy type
+  ## ref: https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy
+  ##
+  updateStrategy:
+    type: RollingUpdate
+  ## @param mcp.priorityClassName MCP MongoDB pods' priorityClassName
+  ##
+  priorityClassName: ""
+  ## @param mcp.topologySpreadConstraints Topology Spread Constraints for pod assignment spread across your cluster among failure-domains
+  ## Ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/#spread-constraints-for-pods
+  ##
+  topologySpreadConstraints: []
+  ## @param mcp.schedulerName Name of the k8s scheduler (other than default) for MCP MongoDB pods
+  ## ref: https://kubernetes.io/docs/tasks/administer-cluster/configure-multiple-schedulers/
+  ##
+  schedulerName: ""
+  ## @param mcp.runtimeClassName Name of the runtime class to be used by MCP MongoDB pods
+  ## ref: https://kubernetes.io/docs/concepts/containers/runtime-class/
+  ##
+  runtimeClassName: ""
+  ## @param mcp.terminationGracePeriodSeconds Seconds MCP MongoDB pod needs to terminate gracefully
+  ## ref: https://kubernetes.io/docs/concepts/workloads/pods/pod/#termination-of-pods
+  ##
+  terminationGracePeriodSeconds: ""
+  ## @param mcp.lifecycleHooks for the MCP MongoDB container(s) to automate configuration before or after startup
+  ##
+  lifecycleHooks: {}
+  ## @param mcp.extraEnvVars Array with extra environment variables to add to MCP MongoDB nodes
+  ## e.g:
+  ## extraEnvVars:
+  ##   - name: FOO
+  ##     value: "bar"
+  ##
+  extraEnvVars: []
+  ## @param mcp.extraEnvVarsCM Name of existing ConfigMap containing extra env vars for MCP MongoDB nodes
+  ##
+  extraEnvVarsCM: ""
+  ## @param mcp.extraEnvVarsSecret Name of existing Secret containing extra env vars for MCP MongoDB nodes
+  ##
+  extraEnvVarsSecret: ""
+  ## @param mcp.extraVolumes Optionally specify extra list of additional volumes for the MCP MongoDB pod(s)
+  ##
+  extraVolumes: []
+  ## @param mcp.extraVolumeMounts Optionally specify extra list of additional volumeMounts for the MCP MongoDB container(s)
+  ##
+  extraVolumeMounts: []
+  ## @param mcp.sidecars Add additional sidecar containers to the MCP MongoDB pod(s)
+  ## e.g:
+  ## sidecars:
+  ##   - name: your-image-name
+  ##     image: your-image
+  ##     imagePullPolicy: Always
+  ##     ports:
+  ##       - name: portname
+  ##         containerPort: 1234
+  ##
+  sidecars: []
+  ## @param mcp.initContainers Add additional init containers to the MCP MongoDB pod(s)
+  ## ref: https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
+  ## e.g:
+  ## initContainers:
+  ##  - name: your-image-name
+  ##    image: your-image
+  ##    imagePullPolicy: Always
+  ##    command: ['sh', '-c', 'echo "hello world"']
+  ##
+  initContainers: []
+  ## Configure Pods Security Context
+  ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
+  ## @param mcp.podSecurityContext.enabled Enabled MCP MongoDB pods' Security Context
+  ## @param mcp.podSecurityContext.fsGroupChangePolicy Set filesystem group change policy
+  ## @param mcp.podSecurityContext.sysctls Set kernel settings using the sysctl interface
+  ## @param mcp.podSecurityContext.supplementalGroups Set filesystem extra groups
+  ## @param mcp.podSecurityContext.fsGroup Set MCP MongoDB pod's Security Context fsGroup
+  ##
+  podSecurityContext:
+    enabled: true
+    fsGroupChangePolicy: Always
+    sysctls: []
+    supplementalGroups: []
+    fsGroup: 1001
+  ## Configure Container Security Context
+  ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
+  ## @param mcp.containerSecurityContext.enabled Enabled containers' Security Context
+  ## @param mcp.containerSecurityContext.seLinuxOptions [object,nullable] Set SELinux options in container
+  ## @param mcp.containerSecurityContext.runAsUser Set containers' Security Context runAsUser
+  ## @param mcp.containerSecurityContext.runAsGroup Set containers' Security Context runAsGroup
+  ## @param mcp.containerSecurityContext.runAsNonRoot Set container's Security Context runAsNonRoot
+  ## @param mcp.containerSecurityContext.privileged Set container's Security Context privileged
+  ## @param mcp.containerSecurityContext.readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem
+  ## @param mcp.containerSecurityContext.allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation
+  ## @param mcp.containerSecurityContext.capabilities.drop List of capabilities to be dropped
+  ## @param mcp.containerSecurityContext.seccompProfile.type Set container's Security Context seccomp profile
+  ##
+  containerSecurityContext:
+    enabled: true
+    seLinuxOptions: {}
+    runAsUser: 1001
+    runAsGroup: 1001
+    runAsNonRoot: true
+    privileged: false
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: "RuntimeDefault"
+  ## MCP MongoDB resource requests and limits
+  ## ref: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  ## @param mcp.resourcesPreset Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if mcp.resources is set (mcp.resources is recommended for production).
+  ## More information: https://github.com/bitnami/charts/blob/main/bitnami/common/templates/_resources.tpl#L15
+  ##
+  resourcesPreset: "small"
+  ## @param mcp.resources Set container requests and limits for different resources like CPU or memory (essential for production workloads)
+  ## Example:
+  ## resources:
+  ##   requests:
+  ##     cpu: 2
+  ##     memory: 512Mi
+  ##   limits:
+  ##     cpu: 3
+  ##     memory: 1024Mi
+  ##
+  resources: {}
+  ## @param mcp.fips.openssl Configure OpenSSL FIPS mode: '', 'restricted', 'relaxed', 'off'. If empty (""), 'global.defaultFips' would be used
+  ##
+  fips:
+    openssl: ""
+  ## Configure extra options for MCP MongoDB containers' liveness and readiness probes
+  ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-probes/#configure-probes
+  ## @param mcp.livenessProbe.enabled Enable livenessProbe on MCP MongoDB containers
+  ## @param mcp.livenessProbe.initialDelaySeconds Initial delay seconds for livenessProbe
+  ## @param mcp.livenessProbe.periodSeconds Period seconds for livenessProbe
+  ## @param mcp.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
+  ## @param mcp.livenessProbe.failureThreshold Failure threshold for livenessProbe
+  ## @param mcp.livenessProbe.successThreshold Success threshold for livenessProbe
+  ##
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 5
+    successThreshold: 1
+  ## @param mcp.readinessProbe.enabled Enable readinessProbe on MCP MongoDB containers
+  ## @param mcp.readinessProbe.initialDelaySeconds Initial delay seconds for readinessProbe
+  ## @param mcp.readinessProbe.periodSeconds Period seconds for readinessProbe
+  ## @param mcp.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
+  ## @param mcp.readinessProbe.failureThreshold Failure threshold for readinessProbe
+  ## @param mcp.readinessProbe.successThreshold Success threshold for readinessProbe
+  ##
+  readinessProbe:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 5
+    successThreshold: 1
+  ## @param mcp.startupProbe.enabled Enable startupProbe on MCP MongoDB containers
+  ## @param mcp.startupProbe.initialDelaySeconds Initial delay seconds for startupProbe
+  ## @param mcp.startupProbe.periodSeconds Period seconds for startupProbe
+  ## @param mcp.startupProbe.timeoutSeconds Timeout seconds for startupProbe
+  ## @param mcp.startupProbe.failureThreshold Failure threshold for startupProbe
+  ## @param mcp.startupProbe.successThreshold Success threshold for startupProbe
+  ##
+  startupProbe:
+    enabled: false
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 5
+    successThreshold: 1
+  ## @param mcp.customLivenessProbe Custom livenessProbe that overrides the default one
+  ##
+  customLivenessProbe: {}
+  ## @param mcp.customReadinessProbe Custom readinessProbe that overrides the default one
+  ##
+  customReadinessProbe: {}
+  ## @param mcp.customStartupProbe Custom startupProbe that overrides the default one
+  ##
+  customStartupProbe: {}
+  ## Pod Disruption Budget configuration
+  ## ref: https://kubernetes.io/docs/tasks/run-application/configure-pdb
+  ## @param mcp.pdb.create Enable/disable a Pod Disruption Budget creation
+  ## @param mcp.pdb.minAvailable Minimum number/percentage of pods that should remain scheduled
+  ## @param mcp.pdb.maxUnavailable Maximum number/percentage of pods that may be made unavailable
+  ##
+  pdb:
+    create: true
+    minAvailable: ""
+    maxUnavailable: ""
+  ## Autoscaling configuration
+  ## ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+  ##
+  autoscaling:
+    vpa:
+      ## @param mcp.autoscaling.vpa.enabled Enable VPA
+      ##
+      enabled: false
+      ## @param mcp.autoscaling.vpa.annotations Annotations for VPA resource
+      ##
+      annotations: {}
+      ## @param mcp.autoscaling.vpa.controlledResources VPA List of resources that the vertical pod autoscaler can control. Defaults to cpu and memory
+      ##
+      controlledResources: []
+      ## @param mcp.autoscaling.vpa.maxAllowed VPA Max allowed resources for the pod
+      ## cpu: 200m
+      ## memory: 100Mi
+      maxAllowed: {}
+      ## @param mcp.autoscaling.vpa.minAllowed VPA Min allowed resources for the pod
+      ## cpu: 200m
+      ## memory: 100Mi
+      minAllowed: {}
+      updatePolicy:
+        ## @param mcp.autoscaling.vpa.updatePolicy.updateMode Autoscaling update policy Specifies whether recommended updates are applied when a Pod is started and whether recommended updates are applied during the life of a Pod
+        ## Possible values are "Off", "Initial", "Recreate", and "Auto".
+        ##
+        updateMode: Auto
+    hpa:
+      ## @param mcp.autoscaling.hpa.enabled Enable autoscaling for MCP MongoDB
+      ##
+      enabled: false
+      ## @param mcp.autoscaling.hpa.minReplicas Minimum number of MCP MongoDB replicas
+      ##
+      minReplicas: ""
+      ## @param mcp.autoscaling.hpa.maxReplicas Maximum number of MCP MongoDB replicas
+      ##
+      maxReplicas: ""
+      ## @param mcp.autoscaling.hpa.targetCPU Target CPU utilization percentage
+      ##
+      targetCPU: ""
+      ## @param mcp.autoscaling.hpa.targetMemory Target Memory utilization percentage
+      ##
+      targetMemory: ""
+  ## MCP MongoDB Service Account configuration
+  ##
+  serviceAccount:
+    ## @param mcp.serviceAccount.create Specifies whether a ServiceAccount should be created
+    ##
+    create: true
+    ## @param mcp.serviceAccount.name The name of the ServiceAccount to use.
+    ## If not set and create is true, a name is generated using the common.names.fullname template
+    ##
+    name: ""
+    ## @param mcp.serviceAccount.annotations Additional Service Account annotations (evaluated as a template)
+    ##
+    annotations: {}
+    ## @param mcp.serviceAccount.automountServiceAccountToken Automount service account token for the MCP MongoDB service account
+    ##
+    automountServiceAccountToken: false
+  ## MCP MongoDB Service configuration
+  ##
+  service:
+    ## @param mcp.service.type Kubernetes Service type
+    ##
+    type: ClusterIP
+    ## @param mcp.service.clusterIP MCP MongoDB service Cluster IP
+    ## e.g.:
+    ## clusterIP: None
+    ##
+    clusterIP: ""
+    ## @param mcp.service.ports.http MCP MongoDB service HTTP port
+    ## @param mcp.service.ports.https MCP MongoDB service HTTPS port (used when auth is enabled)
+    ##
+    ports:
+      http: 8000
+      https: 8443
+    ## @param mcp.service.nodePorts.http Specify the nodePort value for the LoadBalancer and NodePort service types
+    ## @param mcp.service.nodePorts.https Specify the nodePort value for HTTPS when auth is enabled
+    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#type-nodeport
+    ##
+    nodePorts:
+      http: ""
+      https: ""
+    ## @param mcp.service.loadBalancerIP loadBalancerIP if MCP MongoDB service type is `LoadBalancer` (optional, cloud specific)
+    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#type-loadbalancer
+    ##
+    loadBalancerIP: ""
+    ## @param mcp.service.loadBalancerClass loadBalancerClass if MCP MongoDB service type is `LoadBalancer` (optional, cloud specific)
+    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#type-loadbalancer
+    ##
+    loadBalancerClass: ""
+    ## @param mcp.service.loadBalancerSourceRanges loadBalancerSourceRanges if MCP MongoDB service type is `LoadBalancer` (optional, cloud specific)
+    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#type-loadbalancer
+    ## e.g:
+    ## loadBalancerSourceRanges:
+    ##   - 10.10.10.0/24
+    ##
+    loadBalancerSourceRanges: []
+    ## @param mcp.service.annotations Provide any additional annotations which may be required.
+    ## This can be used to set the LoadBalancer service type to internal only.
+    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#internal-load-balancer
+    ##
+    annotations: {}
+    ## @param mcp.service.externalTrafficPolicy MCP MongoDB service external traffic policy
+    ## ref https://kubernetes.io/docs/tasks/access-application-cluster/create-external-load-balancer/#preserving-the-client-source-ip
+    ##
+    externalTrafficPolicy: Cluster
+    ## @param mcp.service.extraPorts Extra port to expose on MCP MongoDB service
+    ##
+    extraPorts: []
+    ## @param mcp.service.sessionAffinity Session Affinity for Kubernetes service, can be "None" or "ClientIP"
+    ## If "ClientIP", consecutive client requests will be directed to the same Pod
+    ## ref: https://kubernetes.io/docs/concepts/services-networking/service/#virtual-ips-and-service-proxies
+    ##
+    sessionAffinity: None
+    ## @param mcp.service.sessionAffinityConfig Additional settings for the sessionAffinity. Ignored if `mcp.service.sessionAffinity` is `None`
+    ## sessionAffinityConfig:
+    ##   clientIP:
+    ##     timeoutSeconds: 300
+    ##
+    sessionAffinityConfig: {}
+  ## Network Policies
+  ## Ref: https://kubernetes.io/docs/concepts/services-networking/network-policies/
+  ##
+  networkPolicy:
+    ## @param mcp.networkPolicy.enabled Specifies whether a NetworkPolicy should be created
+    ##
+    enabled: true
+    ## @param mcp.networkPolicy.allowExternal Don't require server label for connections
+    ## The Policy model to apply. When set to false, only pods with the correct
+    ## server label will have network access to the ports server is listening
+    ## on. When true, server will accept connections from any source
+    ## (with the correct destination port).
+    ##
+    allowExternal: true
+    ## @param mcp.networkPolicy.allowExternalEgress Allow the pod to access any range of port and all destinations.
+    ##
+    allowExternalEgress: true
+    ## @param mcp.networkPolicy.addExternalClientAccess Allow access from pods with client label set to "true". Ignored if `mcp.networkPolicy.allowExternal` is true.
+    ##
+    addExternalClientAccess: true
+    ## @param mcp.networkPolicy.extraIngress [array] Add extra ingress rules to the NetworkPolicy
+    ## e.g:
+    ## extraIngress:
+    ##   - ports:
+    ##       - port: 1234
+    ##     from:
+    ##       - podSelector:
+    ##           - matchLabels:
+    ##               - role: frontend
+    ##       - podSelector:
+    ##           - matchExpressions:
+    ##               - key: role
+    ##                 operator: In
+    ##                 values:
+    ##                   - frontend
+    extraIngress: []
+    ## @param mcp.networkPolicy.extraEgress [array] Add extra ingress rules to the NetworkPolicy
+    ## e.g:
+    ## extraEgress:
+    ##   - ports:
+    ##       - port: 1234
+    ##     to:
+    ##       - podSelector:
+    ##           - matchLabels:
+    ##               - role: frontend
+    ##       - podSelector:
+    ##           - matchExpressions:
+    ##               - key: role
+    ##                 operator: In
+    ##                 values:
+    ##                   - frontend
+    ##
+    extraEgress: []
+    ## @param mcp.networkPolicy.kubeAPIServerPorts [array] List of Kubernetes API Server ports. Required when mcp.auth.enabled is true for kube-rbac-proxy to communicate with the API server.
+    ## e.g:
+    ## kubeAPIServerPorts:
+    ##   - 443
+    ##   - 6443
+    ##   - 8443
+    ##
+    kubeAPIServerPorts:
+      - 443
+      - 6443
+      - 8443
+    ## @param mcp.networkPolicy.ingressPodMatchLabels [object] Labels to match to allow traffic from other pods. Ignored if `mcp.networkPolicy.allowExternal` is true.
+    ## e.g:
+    ## ingressPodMatchLabels:
+    ##   my-client: "true"
+    #
+    ingressPodMatchLabels: {}
+    ## @param mcp.networkPolicy.ingressNSMatchLabels [object] Labels to match to allow traffic from other namespaces. Ignored if `mcp.networkPolicy.allowExternal` is true.
+    ## @param mcp.networkPolicy.ingressNSPodMatchLabels [object] Pod labels to match to allow traffic from other namespaces. Ignored if `mcp.networkPolicy.allowExternal` is true.
+    ##
+    ingressNSMatchLabels: {}
+    ingressNSPodMatchLabels: {}
+  ## Gateway API HTTP routing parameters for MCP
+  ## ref: https://gateway-api.sigs.k8s.io/guides/http-routing/
+  ##
+  httpRoute:
+    ## @param mcp.httpRoute.enabled Enable HTTPRoute generation for MCP
+    ##
+    enabled: false
+    ## @param mcp.httpRoute.annotations Additional annotations for the HTTPRoute resource
+    ##
+    annotations: {}
+    ## @param mcp.httpRoute.labels Additional labels for the HTTPRoute resource
+    ##
+    labels: {}
+    ## @param mcp.httpRoute.parentRefs Gateways the HTTPRoute is attached to. If unspecified, it'll be attached to Gateway named 'gateway' in the same namespace.
+    ## e.g:
+    ## parentRefs:
+    ##   - name: my-gateway
+    ##     sectionName: http
+    ##     namespace: default
+    ##
+    parentRefs: []
+    ## @param mcp.httpRoute.hostnames [array] List of hostnames matching HTTP header
+    ##
+    hostnames:
+      - mcp-mongodb.local
+    ## @param mcp.httpRoute.matches [array] List of match rules applied to the HTTPRoute for the default svc backend reference
+    ##
+    matches:
+      - path:
+          type: PathPrefix
+          value: /
+    ## @param mcp.httpRoute.filters List of filter rules applied to the HTTPRoute for the default svc backend reference
+    ##
+    filters: []
+    ## @param mcp.httpRoute.extraRules List of extra rules applied to the HTTPRoute
+    ## e.g:
+    ## extraRules:
+    ##   - matches:
+    ##       - path:
+    ##           type: PathPrefix
+    ##           value: /mcp
+    ##     backendRefs:
+    ##       - name: mongodb-mcp
+    ##         port: 8000
+    ##
+    extraRules: []
+  ## Gateway API BackendTLSPolicy for MCP (used when auth is enabled with TLS)
+  ## ref: https://gateway-api.sigs.k8s.io/guides/tls/#backendetlspolicy
+  ##
+  backendTLSPolicy:
+    ## @param mcp.backendTLSPolicy.enabled Enable BackendTLSPolicy for MCP HTTPRoute (requires mcp.auth.enabled)
+    ##
+    enabled: false
+    ## @param mcp.backendTLSPolicy.hostname Hostname for backend TLS validation
+    ## If not set, defaults to: {mcp-fullname}.{namespace}.svc.{clusterDomain}
+    ##
+    hostname: ""
+    ## @param mcp.backendTLSPolicy.subjectAltNames Additional Subject Alternative Names for backend TLS validation
+    ## e.g:
+    ## subjectAltNames:
+    ##   - type: Hostname
+    ##     hostname: mcp-mongodb.example.com
+    ##
+    subjectAltNames: []
+    ## @param mcp.backendTLSPolicy.annotations Additional annotations for the BackendTLSPolicy resource
+    ##
+    annotations: {}
+    ## @param mcp.backendTLSPolicy.labels Additional labels for the BackendTLSPolicy resource
+    ##
+    labels: {}
+  ## Configure the ingress resource that allows you to access the MCP server
+  ## ref: https://kubernetes.io/docs/concepts/services-networking/ingress/
+  ##
+  ingress:
+    ## @param mcp.ingress.enabled Set to true to enable ingress record generation
+    ##
+    enabled: false
+    ## @param mcp.ingress.pathType Ingress Path type
+    ##
+    pathType: ImplementationSpecific
+    ## @param mcp.ingress.apiVersion Override API Version (automatically detected if not set)
+    ##
+    apiVersion: ""
+    ## @param mcp.ingress.hostname When the ingress is enabled, a host pointing to this will be created
+    ##
+    hostname: mcp-mongodb.local
+    ## @param mcp.ingress.path Default path for the ingress resource
+    ##
+    path: /
+    ## @param mcp.ingress.annotations Additional annotations for the Ingress resource. To enable certificate autogeneration, place here your cert-manager annotations.
+    ## For a full list of possible ingress annotations, please see
+    ## ref: https://github.com/kubernetes/ingress-nginx/blob/main/docs/user-guide/nginx-configuration/annotations.md
+    ## Use this parameter to set the required annotations for cert-manager, see
+    ## ref: https://cert-manager.io/docs/usage/ingress/#supported-annotations
+    ##
+    ## e.g:
+    ## annotations:
+    ##   kubernetes.io/ingress.class: nginx
+    ##   cert-manager.io/cluster-issuer: cluster-issuer-name
+    ##
+    annotations: {}
+    ## @param mcp.ingress.tls Enable TLS configuration for the hostname defined at mcp.ingress.hostname parameter
+    ## TLS certificates will be retrieved from a TLS secret with name: {{- printf "%s-tls" .Values.mcp.ingress.hostname }}
+    ## You can use the mcp.ingress.secrets parameter to create this TLS secret or relay on cert-manager to create it
+    ##
+    tls: false
+    ## @param mcp.ingress.extraHosts The list of additional hostnames to be covered with this ingress record.
+    ## Most likely the hostname above will be enough, but in the event more hosts are needed, this is an array
+    ## extraHosts:
+    ## - name: mcp-mongodb.local
+    ##   path: /
+    ##
+    extraHosts: []
+    ## @param mcp.ingress.extraPaths Any additional arbitrary paths that may need to be added to the ingress under the main host.
+    ## For example: The ALB ingress controller requires a special rule for handling SSL redirection.
+    ## extraPaths:
+    ## - path: /*
+    ##   backend:
+    ##     serviceName: ssl-redirect
+    ##     servicePort: use-annotation
+    ##
+    extraPaths: []
+    ## @param mcp.ingress.extraTls The tls configuration for additional hostnames to be covered with this ingress record.
+    ## see: https://kubernetes.io/docs/concepts/services-networking/ingress/#tls
+    ## extraTls:
+    ## - hosts:
+    ##     - mcp-mongodb.local
+    ##   secretName: mcp-mongodb.local-tls
+    ##
+    extraTls: []
+    ## @param mcp.ingress.secrets If you're providing your own certificates, please use this to add the certificates as secrets
+    ## key and certificate should start with -----BEGIN CERTIFICATE----- or
+    ## -----BEGIN RSA PRIVATE KEY-----
+    ##
+    ## name should line up with a tlsSecret set further up
+    ## If you're using cert-manager, this is unneeded, as it will create the secret for you if it is not set
+    ##
+    secrets: []
+    ## @param mcp.ingress.selfSigned Create a TLS secret for this ingress record using self-signed certificates generated by Helm
+    ##
+    selfSigned: false
+    ## @param mcp.ingress.ingressClassName IngressClass that will be be used to implement the Ingress (Kubernetes 1.18+)
+    ingressClassName: ""
+    ## @param mcp.ingress.extraRules Additional rules to be covered with this ingress record
+    ## ref: https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules
+    ## e.g:
+    ## extraRules:
+    ## - host: example.local
+    ##     http:
+    ##       path: /
+    ##       backend:
+    ##         service:
+    ##           name: example-svc
+    ##           port:
+    ##             name: http
+    ##
+    extraRules: []
+  ## MCP MongoDB Authentication/Authorization configuration using kube-rbac-proxy
+  ##
+  auth:
+    ## @param mcp.auth.enabled Enable authentication/authorization using kube-rbac-proxy sidecar
+    ##
+    enabled: true
+    ## Bitnami kube-rbac-proxy image
+    ## @param mcp.auth.image.registry [default: REGISTRY_NAME] kube-rbac-proxy image registry
+    ## @param mcp.auth.image.repository [default: REPOSITORY_NAME/kube-rbac-proxy] kube-rbac-proxy image repository
+    ## @skip mcp.auth.image.tag kube-rbac-proxy image tag (immutable tags are recommended)
+    ## @param mcp.auth.image.digest kube-rbac-proxy image digest in the way sha256:aa.... Please note this parameter, if set, will override the tag
+    ## @param mcp.auth.image.pullPolicy kube-rbac-proxy image pull policy
+    ## @param mcp.auth.image.pullSecrets kube-rbac-proxy image pull secrets
+    ##
+    image:
+      registry: registry-1.docker.io
+      repository: bitnami/kube-rbac-proxy
+      tag: latest
+      digest: ""
+      pullPolicy: IfNotPresent
+      pullSecrets: []
+    ## @param mcp.auth.extraArgs Add extra arguments to the default args
+    ##
+    extraArgs: []
+    ## @param mcp.auth.containerPorts.https kube-rbac-proxy https container port
+    ## @param mcp.auth.containerPorts.health kube-rbac-proxy health container port
+    ##
+    containerPorts:
+      https: 8443
+      health: 8888
+    ## TLS configuration for kube-rbac-proxy (always enabled when auth is enabled)
+    ## @param mcp.auth.tls.existingSecret Name of an existing secret containing the TLS certificates
+    ## @param mcp.auth.tls.cert Certificate data (PEM format). Required if autoGenerated.enabled=false and existingSecret is empty
+    ## @param mcp.auth.tls.key Certificate key data (PEM format). Required if autoGenerated.enabled=false and existingSecret is empty
+    ## @param mcp.auth.tls.certFilename Certificate filename
+    ## @param mcp.auth.tls.keyFilename Certificate key filename
+    ##
+    tls:
+      existingSecret: ""
+      cert: ""
+      key: ""
+      certFilename: ""
+      keyFilename: ""
+      ## TLS certificates auto-generation
+      ## @param mcp.auth.tls.autoGenerated.enabled Enable auto-generation of TLS certificates
+      ## @param mcp.auth.tls.autoGenerated.engine Engine to auto-generate TLS certificates (allowed values: helm, cert-manager)
+      ## @param mcp.auth.tls.autoGenerated.extraSANs Extra Subject Alternative Names to be added to the TLS certificate
+      ## @param mcp.auth.tls.autoGenerated.loopback Add loopback IP (127.0.0.1) to certificate SAN
+      ##
+      autoGenerated:
+        enabled: true
+        engine: helm
+        extraSANs: []
+        loopback: true
+        ## CertManager configuration (only used when autoGenerated.engine=cert-manager)
+        ## @param mcp.auth.tls.autoGenerated.certManager.existingIssuer Name of an existing Issuer to use for certificate generation
+        ## @param mcp.auth.tls.autoGenerated.certManager.existingIssuerKind Kind of the existing Issuer (Issuer or ClusterIssuer)
+        ## @param mcp.auth.tls.autoGenerated.certManager.keyAlgorithm Private key algorithm for the certificate
+        ## @param mcp.auth.tls.autoGenerated.certManager.keySize Size of the private key
+        ## @param mcp.auth.tls.autoGenerated.certManager.duration Duration of the certificate
+        ## @param mcp.auth.tls.autoGenerated.certManager.renewBefore Time before expiration to renew the certificate
+        ##
+        certManager:
+          existingIssuer: ""
+          existingIssuerKind: "Issuer"
+          keyAlgorithm: RSA
+          keySize: 2048
+          duration: 8760h
+          renewBefore: 360h
+    ## @param mcp.auth.extraContainerPorts Optionally specify extra list of additional container ports for kube-rbac-proxy
+    ## e.g:
+    ## extraContainerPorts:
+    ##   - name: myservice
+    ##     containerPort: 9090
+    ##
+    extraContainerPorts: []
+    ## @param mcp.auth.extraEnvVars Array with extra environment variables to add to kube-rbac-proxy
+    ## e.g:
+    ## extraEnvVars:
+    ##   - name: FOO
+    ##     value: "bar"
+    ##
+    extraEnvVars: []
+    ## @param mcp.auth.extraVolumeMounts Optionally specify extra list of additional volumeMounts for the kube-rbac-proxy container
+    ## Example:
+    ## extraVolumeMounts:
+    ##   - name: my-volume
+    ##     mountPath: /opt/bitnami/my-stuff
+    ##
+    extraVolumeMounts: []
+    ## @param mcp.auth.allowedServiceAccounts List of service accounts allowed to access MCP MongoDB endpoint
+    ## Example:
+    ## allowedServiceAccounts:
+    ##   - namespace: default
+    ##     name: my-service-account
+    ##   - namespace: other-namespace
+    ##     name: another-service-account
+    ##
+    allowedServiceAccounts: []
+    ## kube-rbac-proxy resource requests and limits
+    ## ref: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+    ## @param mcp.auth.resourcesPreset Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if mcp.auth.resources is set (mcp.auth.resources is recommended for production).
+    ## More information: https://github.com/bitnami/charts/blob/main/bitnami/common/templates/_resources.tpl#L15
+    ##
+    resourcesPreset: "nano"
+    ## @param mcp.auth.resources Set container requests and limits for different resources like CPU or memory (essential for production workloads)
+    ## Example:
+    ## resources:
+    ##   requests:
+    ##     cpu: 2
+    ##     memory: 512Mi
+    ##   limits:
+    ##     cpu: 3
+    ##     memory: 1024Mi
+    ##
+    resources: {}
+    ## @param mcp.auth.fips.openssl Configure OpenSSL FIPS mode: '', 'restricted', 'relaxed', 'off'. If empty (""), 'global.defaultFips' would be used
+    ## @param mcp.auth.fips.golang Configure Golang FIPS mode: '', 'restricted', 'relaxed', 'off'. If empty (""), 'global.defaultFips' would be used
+    ##
+    fips:
+      openssl: ""
+      golang: relaxed
+    ## Configure extra options for kube-rbac-proxy containers' liveness and readiness probes
+    ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-probes/#configure-probes
+    ## @param mcp.auth.livenessProbe.enabled Enable livenessProbe on kube-rbac-proxy containers
+    ## @param mcp.auth.livenessProbe.initialDelaySeconds Initial delay seconds for livenessProbe
+    ## @param mcp.auth.livenessProbe.periodSeconds Period seconds for livenessProbe
+    ## @param mcp.auth.livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
+    ## @param mcp.auth.livenessProbe.failureThreshold Failure threshold for livenessProbe
+    ## @param mcp.auth.livenessProbe.successThreshold Success threshold for livenessProbe
+    ##
+    livenessProbe:
+      enabled: true
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+      successThreshold: 1
+    ## @param mcp.auth.readinessProbe.enabled Enable readinessProbe on kube-rbac-proxy containers
+    ## @param mcp.auth.readinessProbe.initialDelaySeconds Initial delay seconds for readinessProbe
+    ## @param mcp.auth.readinessProbe.periodSeconds Period seconds for readinessProbe
+    ## @param mcp.auth.readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
+    ## @param mcp.auth.readinessProbe.failureThreshold Failure threshold for readinessProbe
+    ## @param mcp.auth.readinessProbe.successThreshold Success threshold for readinessProbe
+    ##
+    readinessProbe:
+      enabled: true
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+      successThreshold: 1
+    ## @param mcp.auth.startupProbe.enabled Enable startupProbe on kube-rbac-proxy containers
+    ## @param mcp.auth.startupProbe.initialDelaySeconds Initial delay seconds for startupProbe
+    ## @param mcp.auth.startupProbe.periodSeconds Period seconds for startupProbe
+    ## @param mcp.auth.startupProbe.timeoutSeconds Timeout seconds for startupProbe
+    ## @param mcp.auth.startupProbe.failureThreshold Failure threshold for startupProbe
+    ## @param mcp.auth.startupProbe.successThreshold Success threshold for startupProbe
+    ##
+    startupProbe:
+      enabled: false
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 5
+      successThreshold: 1
+    ## @param mcp.auth.customLivenessProbe Custom livenessProbe that overrides the default one
+    ##
+    customLivenessProbe: {}
+    ## @param mcp.auth.customReadinessProbe Custom readinessProbe that overrides the default one
+    ##
+    customReadinessProbe: {}
+    ## @param mcp.auth.customStartupProbe Custom startupProbe that overrides the default one
+    ##
+    customStartupProbe: {}
+    ## Configure Container Security Context for kube-rbac-proxy
+    ## ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
+    ## @param mcp.auth.containerSecurityContext.enabled Enabled containers' Security Context
+    ## @param mcp.auth.containerSecurityContext.seLinuxOptions [object,nullable] Set SELinux options in container
+    ## @param mcp.auth.containerSecurityContext.runAsUser Set containers' Security Context runAsUser
+    ## @param mcp.auth.containerSecurityContext.runAsGroup Set containers' Security Context runAsGroup
+    ## @param mcp.auth.containerSecurityContext.runAsNonRoot Set container's Security Context runAsNonRoot
+    ## @param mcp.auth.containerSecurityContext.privileged Set container's Security Context privileged
+    ## @param mcp.auth.containerSecurityContext.readOnlyRootFilesystem Set container's Security Context readOnlyRootFilesystem
+    ## @param mcp.auth.containerSecurityContext.allowPrivilegeEscalation Set container's Security Context allowPrivilegeEscalation
+    ## @param mcp.auth.containerSecurityContext.capabilities.drop List of capabilities to be dropped
+    ## @param mcp.auth.containerSecurityContext.seccompProfile.type Set container's Security Context seccomp profile
+    ##
+    containerSecurityContext:
+      enabled: true
+      seLinuxOptions: {}
+      runAsUser: 1001
+      runAsGroup: 1001
+      runAsNonRoot: true
+      privileged: false
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: "RuntimeDefault"
