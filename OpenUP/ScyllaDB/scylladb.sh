@@ -5,5 +5,5 @@
 $kubectl create cm scylladb --from-file=scylladb.yaml
 $helm upgrade --install scylladb oci://registry-1.docker.io/bitnamicharts/scylladb --version 5.0.6 -f values-scylladb.yaml --wait \
 	--set "global.imageRegistry=$EPF_CLUSTER_IMAGE_REGISTRY" \
-	--set "global.defaultStorageClass=ceph-rbd" \
+	--set "global.defaultStorageClass=ceph-block" \
 	--set "existingConfiguration=scylladb"
