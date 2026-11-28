@@ -9,8 +9,8 @@ export EPF_CLUSTER_KUBE_CONFIG=/home/kimduquan/epf-cluster.kubeconfig
 export EPF_CLUSTER_SSH_KEY=/home/kimduquan/epf-cluster-ssh-key
 export EPF_CLUSTER_CERT=/home/kimduquan/localhost.direct.SS.crt
 export EPF_CLUSTER_CERT_KEY=/home/kimduquan/localhost.direct.SS.key
-export EPF_CLUSTER_IMAGE_REGISTRY=192.168.1.6:32000
-export EPF_MANAGEMENT_CONTROL_PLANE_IP=192.168.1.6
+export EPF_CLUSTER_CONTROL_PLANE_IP=192.168.1.6
+export EPF_CLUSTER_IMAGE_REGISTRY="$EPF_CLUSTER_CONTROL_PLANE_IP:32000"
 export EPF_MANAGEMENT_KUBE_CONFIG=/home/kimduquan/epf-management.kubeconfig
 export SECRET_DIR="/home/kimduquan/.secret"
 if [ -z "$DEPLOYMENT" ]; then
