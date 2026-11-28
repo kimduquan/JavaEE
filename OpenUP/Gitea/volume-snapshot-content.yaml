@@ -10,6 +10,11 @@ spec:
   deletionPolicy: Retain
   driver: rook-ceph.cephfs.csi.ceph.com
   source:
-    volumeHandle: 0001-0009-rook-ceph-0000000000000001-5f101095-0319-4fda-9a10-00f23930d211
+    snapshotHandle: 0001-0009-rook-ceph-0000000000000001-1617fa11-8547-4f5f-9afd-0caa06331825
   sourceVolumeMode: Filesystem
   volumeSnapshotClassName: csi-cephfsplugin-snapclass
+  volumeSnapshotRef:
+    apiVersion: snapshot.storage.k8s.io/v1
+    kind: VolumeSnapshot
+    name: gitea-shared-storage
+    namespace: default
