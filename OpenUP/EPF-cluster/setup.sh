@@ -17,10 +17,6 @@ cd metrics-server
 ./metrics-server.sh
 cd ../
 
-cd CSI-Snapshotter
-./csi-snapshotter.sh
-cd ../
-
 export KUBECONFIG=$CUR_KUBECONFIG
 
 cd Prometheus
