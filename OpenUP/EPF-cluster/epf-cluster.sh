@@ -40,11 +40,9 @@ $kubectl wait cluster epf-cluster --for condition=ControlPlaneAvailable --timeou
 
 CUR_KUBECONFIG=$KUBECONFIG
 export KUBECONFIG=$EPF_CLUSTER_KUBE_CONFIG
-
 cd CSI-Snapshotter
 ./csi-snapshotter.sh
 cd ../
-
 export KUBECONFIG=$CUR_KUBECONFIG
 
 cd Rook-Ceph
