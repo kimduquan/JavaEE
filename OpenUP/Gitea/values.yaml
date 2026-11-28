@@ -375,7 +375,7 @@ serviceAccount:
 ## @param persistence.volumeName Name of persistent volume in PVC
 persistence:
   enabled: true
-  create: true
+  create: false
   mount: true
   claimName: gitea-shared-storage
   size: 1Gi
