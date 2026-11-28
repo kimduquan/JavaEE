@@ -1,9 +1,5 @@
 apiVersion: multicluster.x-k8s.io/v1beta1
 kind: ServiceImport
 metadata:
-   name: postgresql-primary
+   name: scylladb
 ---
-apiVersion: multicluster.x-k8s.io/v1beta1
-kind: ServiceImport
-metadata:
-   name: postgresql-read
