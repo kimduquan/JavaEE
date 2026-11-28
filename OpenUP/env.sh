@@ -81,6 +81,6 @@ elif [ "$K8S_ENV" = "k8s" ]; then
     export kubectl="sudo k8s kubectl"
     export helm="sudo k8s helm"
 elif [ "$K8S_ENV" = "epf-cluster" ]; then
-    export kubectl="kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG"
-    export helm="helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG"
+    export kubectl="sudo microk8s kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG"
+    export helm="sudo microk8s helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG"
 fi
