@@ -10,12 +10,18 @@ cd KubeElasti
 ./elasti.sh
 cd ../
 
-cd metrics-server
 CUR_KUBECONFIG=$KUBECONFIG
 export KUBECONFIG=$EPF_CLUSTER_KUBE_CONFIG
+
+cd metrics-server
 ./metrics-server.sh
-export KUBECONFIG=$CUR_KUBECONFIG
 cd ../
+
+cd CSI-Snapshotter
+./csi-snapshotter.sh
+cd ../
+
+export KUBECONFIG=$CUR_KUBECONFIG
 
 cd Prometheus
 ./prometheus.sh
