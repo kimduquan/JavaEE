@@ -133,5 +133,10 @@ else
 			--from-file=ssh-publickey=$SECRET_DIR/id_ed25519.pub \
 			--dry-run=client -o yaml > "$SECRET_FILE"
 		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f "$SECRET_FILE"
+	elif [ "$SECRET" = "scylladb" ]; then
+		$kubectl create secret generic $SECRET \
+			--from-literal=scylladb-password=${DEFAULT_PASSWORD} \
+			--dry-run=client -o yaml > "$SECRET_FILE"
+		$kubectl apply -f "$SECRET_FILE"
 	fi
 fi
