@@ -5,7 +5,7 @@ metadata:
   annotations:
     snapshot.storage.kubernetes.io/deletion-secret-name: rook-csi-cephfs-provisioner-epf-cluster-ceph-filesystem
     snapshot.storage.kubernetes.io/deletion-secret-namespace: rook-ceph
-  name: snapcontent-960c8301-1f08-4dbe-9a89-a358f6be281e
+  name: gitea-shared-storage
 spec:
   deletionPolicy: Retain
   driver: rook-ceph.cephfs.csi.ceph.com
@@ -17,4 +17,3 @@ spec:
     apiVersion: snapshot.storage.k8s.io/v1
     kind: VolumeSnapshot
     name: gitea-shared-storage
-    namespace: default
