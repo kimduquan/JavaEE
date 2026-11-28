@@ -1,8 +1,3 @@
-cd EPF-cluster
-./uninstall.sh
-cd ../
-
-helm uninstall cluster-autoscaler
 
 ./stop.sh
 
