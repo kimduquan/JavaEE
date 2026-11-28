@@ -4,6 +4,6 @@ kind: VolumeSnapshot
 metadata:
   name: gitea-shared-storage
 spec:
-  volumeSnapshotClassName: csi-cephfsplugin-snapclass
   source:
     persistentVolumeClaimName: gitea-shared-storage
+  volumeSnapshotClassName: csi-cephfsplugin-snapclass
