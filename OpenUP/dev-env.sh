@@ -1,10 +1,9 @@
-export DEV_PUBLIC_IP=192.168.1.9
+export DEV_PUBLIC_IP="$EPF_CLUSTER_GATEWAY_IP"
 DOMAIN=$(echo "$DEV_PUBLIC_IP" | tr '.' '-')
 DOMAIN="${DOMAIN}.nip.io"
 export DEV_DOMAIN="kdq-$DOMAIN"
 export DEV_AUTH_DOMAIN="auth-$DOMAIN"
 export DEV_NAMESPACE=default
-export DEV_GATEWAY_IP=192.168.1.9
 export DEV_DEPLOYMENT_POSTFIX=dev
 export DEV_REALM_NAME="KDQ-$DEV_DEPLOYMENT_POSTFIX"
 export DEV_ROOT_EMAIL=kimduquan@gmail.com
