@@ -167,9 +167,9 @@ else
 			--dry-run=client -o yaml > "$SECRET_FILE"
 		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f "$SECRET_FILE"
 	elif [ "$SECRET" = "neo4j" ]; then
-		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create secret generic $SECRET \
+		$kubectl create secret generic $SECRET \
 			--from-literal=password=${DEFAULT_PASSWORD} \
 			--dry-run=client -o yaml > "$SECRET_FILE"
-		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f "$SECRET_FILE"
+		$kubectl apply -f "$SECRET_FILE"
 	fi
 fi
