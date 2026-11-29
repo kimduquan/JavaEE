@@ -114,12 +114,12 @@ image:
 ## @param odooEmail Odoo user email
 ## ref: https://github.com/bitnami/containers/tree/main/bitnami/odoo#configuration
 ##
-odooEmail: kimduquan@gmail.com
+odooEmail:
 ## @param odooPassword Odoo user password
 ## Defaults to a random 10-character alphanumeric string if not set
 ## ref: https://github.com/bitnami/containers/tree/main/bitnami/odoo#configuration
 ##
-odooPassword: "123456"
+odooPassword: ""
 ## @param odooSkipInstall Skip Odoo installation wizard
 ##
 odooSkipInstall: true
@@ -154,9 +154,9 @@ customPostInitScripts:
 ## @param smtpPassword SMTP user password
 ## @param smtpProtocol SMTP protocol
 ##
-smtpHost: "smtp.gmail.com"
-smtpPort: "587"
-smtpUser: "kimduquan@gmail.com"
+smtpHost: ""
+smtpPort: ""
+smtpUser: ""
 smtpPassword: ""
 smtpProtocol: ""
 ## @param existingSecret Name of existing secret containing Odoo credentials
@@ -527,7 +527,7 @@ ingress:
   ## This is supported in Kubernetes 1.18+ and required if you have more than one IngressClass marked as the default for your cluster .
   ## ref: https://kubernetes.io/blog/2020/04/02/improvements-to-the-ingress-api-in-kubernetes-1.18/
   ##
-  ingressClassName: "haproxy"
+  ingressClassName: ""
   ## @param ingress.pathType Ingress path type
   ##
   pathType: Prefix
@@ -536,7 +536,7 @@ ingress:
   apiVersion: ""
   ## @param ingress.hostname Default host for the ingress record
   ##
-  hostname: localhost.direct
+  hostname:
   ## @param ingress.path Default path for the ingress record
   ## NOTE: You may need to set this to '/*' in order to use this with ALB ingress controllers
   ##
@@ -567,7 +567,13 @@ ingress:
   ##   - name: odoo.local
   ##     path: /
   ##
-  extraHosts: []
+  extraHosts:
+    - name: odoo.local
+      path: /
+    - name: odoo.local
+      path: /
+    - name: odoo.local
+      path: /
   ## @param ingress.extraPaths An array with additional arbitrary paths that may need to be added to the ingress under the main host
   ## e.g:
   ## extraPaths:
@@ -620,7 +626,27 @@ ingress:
   ##             name: http
   ##
   extraRules:
-    - host: "*.localhost.direct"
+    - host: ""
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: odoo
+                port:
+                  name: http
+    - host: ""
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: odoo
+                port:
+                  name: http
+    - host: ""
       http:
         paths:
           - path: /
