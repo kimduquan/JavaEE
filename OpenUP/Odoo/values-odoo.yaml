@@ -168,7 +168,7 @@ existingSecret: "odoo"
 ## NOTE: Must contain key `smtp-password`
 ## NOTE: When it's set, the `smtpPassword` parameter is ignored
 ##
-smtpExistingSecret: "smtp"
+smtpExistingSecret: "odoo"
 ## @param allowEmptyPassword Allow the container to be started with blank passwords
 ##
 allowEmptyPassword: false
@@ -187,12 +187,12 @@ args: []
 extraEnvVars:
   - name: PGSSLMODE
     value: "disable"
-  - name: PGSSLCERT
-    value: "/supavisor-tls/tls.crt"
-  - name: PGSSLKEY
-    value: "/supavisor-tls/tls.key"
-  - name: PGSSLROOTCERT
-    value: "/supavisor-tls/ca.crt"
+  #- name: PGSSLCERT
+  #  value: "/supavisor-tls/tls.crt"
+  #- name: PGSSLKEY
+  #  value: "/supavisor-tls/tls.key"
+  #- name: PGSSLROOTCERT
+  #  value: "/supavisor-tls/ca.crt"
   - name: PGOPTIONS
     value: "-c reference=odoo"
 ## @param extraEnvVarsCM Name of existing ConfigMap containing extra env vars
@@ -430,16 +430,16 @@ updateStrategy:
   rollingUpdate: null
 ## @param extraVolumes Optionally specify extra list of additional volumes for Odoo pods
 ##
-extraVolumes:
-  - name: supavisor-tls
-    secret:
-      secretName: supavisor-tls
+extraVolumes: []
+  #- name: supavisor-tls
+  #  secret:
+  #    secretName: supavisor-tls
 ## @param extraVolumeMounts Optionally specify extra list of additional volumeMounts for Odoo container(s)
 ##
-extraVolumeMounts:
-  - mountPath: /supavisor-tls
-    name: supavisor-tls
-    readOnly: true
+extraVolumeMounts: []
+  #- mountPath: /supavisor-tls
+  #  name: supavisor-tls
+  #  readOnly: true
 ## @param sidecars Add additional sidecar containers to the Odoo pod
 ## e.g:
 ## sidecars:
@@ -567,13 +567,7 @@ ingress:
   ##   - name: odoo.local
   ##     path: /
   ##
-  extraHosts:
-    - name: odoo.local
-      path: /
-    - name: odoo.local
-      path: /
-    - name: odoo.local
-      path: /
+  extraHosts: []
   ## @param ingress.extraPaths An array with additional arbitrary paths that may need to be added to the ingress under the main host
   ## e.g:
   ## extraPaths:
