@@ -13,7 +13,7 @@ cd CanonicalKubernetes
 cd ../
 
 cd CSI-Snapshotter
-./csi-snapshotter.sh
+./csi-snapshotter.sh "v8.7.1"
 cd ../
 
 cd Rook-Ceph
