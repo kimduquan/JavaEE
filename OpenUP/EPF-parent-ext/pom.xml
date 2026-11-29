@@ -13,7 +13,7 @@
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
 		<quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
-		<quarkus.platform.version>3.40.1.1</quarkus.platform.version>
+		<quarkus.platform.version>3.40.1.2</quarkus.platform.version>
 		<skipITs>true</skipITs>
 		<surefire-plugin.version>3.5.5</surefire-plugin.version>
 		<narayana.version>7.2.2.Final</narayana.version>
@@ -28,11 +28,11 @@
 			<type>pom</type>
 			<scope>import</scope>
 		</dependency>
-		<!-- Source: https://mvnrepository.com/artifact/io.quarkiverse.mcp/quarkus-mcp-server-bom -->
+		<!-- Source: https://mvnrepository.com/artifact/io.quarkus.platform/quarkus-mcp-server-bom -->
 		<dependency>
-			<groupId>io.quarkiverse.mcp</groupId>
+			<groupId>io.quarkus.platform</groupId>
 			<artifactId>quarkus-mcp-server-bom</artifactId>
-			<version>2.0.4</version>
+			<version>${quarkus.platform.version}</version>
 			<type>pom</type>
 			<scope>import</scope>
 		</dependency>
@@ -47,13 +47,13 @@
 		<dependency>
 			<groupId>org.neo4j</groupId>
 			<artifactId>neo4j-ogm-core</artifactId>
-			<version>5.0.11</version>
+			<version>5.1.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/org.neo4j/neo4j-ogm-bolt-driver -->
 		<dependency>
 			<groupId>org.neo4j</groupId>
 			<artifactId>neo4j-ogm-bolt-driver</artifactId>
-			<version>5.0.11</version>
+			<version>5.1.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/org.neo4j.driver/neo4j-java-driver -->
 		<dependency>
@@ -71,13 +71,13 @@
 		<dependency>
 			<groupId>dev.langchain4j</groupId>
 			<artifactId>langchain4j</artifactId>
-			<version>1.23.0</version>
+			<version>1.24.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/dev.langchain4j/langchain4j-ollama -->
 		<dependency>
 		    <groupId>dev.langchain4j</groupId>
 		    <artifactId>langchain4j-ollama</artifactId>
-		    <version>1.23.0</version>
+		    <version>1.24.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/org.jboss.narayana.lra/lra-coordinator-jar -->
 		<dependency>
@@ -89,25 +89,25 @@
 		<dependency>
 		    <groupId>com.graphql-java</groupId>
 		    <artifactId>graphql-java</artifactId>
-		    <version>26.1</version>
+		    <version>26.2</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/com.graphql-java/graphql-java-extended-scalars -->
 		<dependency>
 		    <groupId>com.graphql-java</groupId>
 		    <artifactId>graphql-java-extended-scalars</artifactId>
-		    <version>24.0</version>
+		    <version>24.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/redis.clients/jedis -->
 		<dependency>
 		    <groupId>redis.clients</groupId>
 		    <artifactId>jedis</artifactId>
-		    <version>8.0.2</version>
+		    <version>8.1.0</version>
 		</dependency>
 		<!-- Source: https://mvnrepository.com/artifact/com.stripe/stripe-java -->
 		<dependency>
 		    <groupId>com.stripe</groupId>
 		    <artifactId>stripe-java</artifactId>
-		    <version>34.1.0</version>
+		    <version>34.2.0</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/io.quarkiverse.helm/quarkus-helm -->
 		<dependency>
@@ -119,25 +119,31 @@
 		<dependency>
 		    <groupId>io.quarkiverse.jnosql</groupId>
 		    <artifactId>quarkus-jnosql-cassandra</artifactId>
-		    <version>3.8.0</version>
+		    <version>3.8.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/io.quarkiverse.jnosql/quarkus-jnosql-hazelcast -->
 		<dependency>
 		    <groupId>io.quarkiverse.jnosql</groupId>
 		    <artifactId>quarkus-jnosql-hazelcast</artifactId>
-		    <version>3.8.0</version>
+		    <version>3.8.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/io.quarkiverse.jnosql/quarkus-jnosql-mongodb -->
 		<dependency>
 		    <groupId>io.quarkiverse.jnosql</groupId>
 		    <artifactId>quarkus-jnosql-mongodb</artifactId>
-		    <version>3.8.0</version>
+		    <version>3.8.1</version>
+		</dependency>
+		<!-- Source: https://mvnrepository.com/artifact/io.quarkiverse.jnosql/quarkus-jnosql-redis -->
+		<dependency>
+			<groupId>io.quarkiverse.jnosql</groupId>
+			<artifactId>quarkus-jnosql-redis</artifactId>
+			<version>3.8.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/io.quarkiverse.jnosql/quarkus-jnosql-neo4j -->
 		<dependency>
 		    <groupId>io.quarkiverse.jnosql</groupId>
 		    <artifactId>quarkus-jnosql-neo4j</artifactId>
-		    <version>3.8.0</version>
+		    <version>3.8.1</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/io.quarkiverse.jnosql/quarkus-jnosql-document-mongodb -->
 		<dependency>
@@ -263,7 +269,7 @@
 		<plugin>
 			<groupId>io.smallrye</groupId>
 			<artifactId>jandex-maven-plugin</artifactId>
-			<version>3.6.0</version>
+			<version>3.6.1</version>
 		</plugin>
 		<!-- https://mvnrepository.com/artifact/org.apache.maven.plugins/maven-pmd-plugin -->
 		<plugin>
@@ -274,12 +280,12 @@
 		    	<dependency>
 				    <groupId>net.sourceforge.pmd</groupId>
 				    <artifactId>pmd-core</artifactId>
-				    <version>7.29.0</version>
+				    <version>7.30.0</version>
 				</dependency>
 				<dependency>
 				    <groupId>net.sourceforge.pmd</groupId>
 				    <artifactId>pmd-java</artifactId>
-				    <version>7.29.0</version>
+				    <version>7.30.0</version>
 				</dependency>
 		    </dependencies>
 		</plugin>
