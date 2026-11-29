@@ -1,4 +1,10 @@
 . ../env.sh ../
-$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG kustomize https://github.com/kubernetes-csi/external-snapshotter/client/config/crd | $kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create -f -
-$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG -n kube-system kustomize https://github.com/kubernetes-csi/external-snapshotter/deploy/kubernetes/snapshot-controller | $kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create -f -
-$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG kustomize https://github.com/kubernetes-csi/external-snapshotter/deploy/kubernetes/csi-snapshotter | $kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create -f -
+config="$1"
+if [ -z "$config" ]; then
+    kubectl_cmd="$kubectl"
+else
+    kubectl_cmd="$kubectl --kubeconfig=$config"
+fi
+$kubectl_cmd kustomize https://github.com/kubernetes-csi/external-snapshotter/client/config/crd | $kubectl_cmd create -f -
+$kubectl_cmd -n kube-system kustomize https://github.com/kubernetes-csi/external-snapshotter/deploy/kubernetes/snapshot-controller | $kubectl_cmd create -f -
+$kubectl_cmd kustomize https://github.com/kubernetes-csi/external-snapshotter/deploy/kubernetes/csi-snapshotter | $kubectl_cmd create -f -
