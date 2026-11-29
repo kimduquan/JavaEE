@@ -19,5 +19,5 @@ $helm --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} upgrade --install odoo oci://regis
 	--set "ingress.hostname=$MNGT_HOST" \
 	--set "ingress.extraRules[0].host=$PROD_HOST" \
 	--set "ingress.extraRules[1].host=$STAGE_HOST" \
-	--set "ingress.extraRules[2].host=$DEV_HOST" \
+	--set "ingress.extraRules[2].host=$DEV_HOST"
 #$helm --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} upgrade --install odoo oci://registry-1.docker.io/bitnamicharts/odoo --version 28.2.10 -f values-odoo.yaml --wait --wait-for-jobs --set externalDatabase.host=postgresql-primary --set externalDatabase.port=5432 --set externalDatabase.postgresqlPostgresUser=postgres --set externalDatabase.database=odoo_template --set externalDatabase.create=true --set loadDemoData=false --set persistence.resourcePolicy=""
