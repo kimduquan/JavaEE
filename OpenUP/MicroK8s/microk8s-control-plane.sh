@@ -1,7 +1,7 @@
 grep -qxF "kernel.panic = 10" /etc/sysctl.conf || echo "kernel.panic = 10" | sudo tee -a /etc/sysctl.conf
 grep -qxF "vm.overcommit_memory = 1" /etc/sysctl.conf || echo "vm.overcommit_memory = 1" | sudo tee -a /etc/sysctl.conf
 sudo sysctl -p
-sudo snap install microk8s --classic
+sudo snap install microk8s --classic --channel=1.36/stable
 sudo microk8s status --wait-ready
 sudo microk8s inspect
 # https://github.com/kubevirt/containerized-data-importer/blob/main/doc/block_cri_ownership_config.md

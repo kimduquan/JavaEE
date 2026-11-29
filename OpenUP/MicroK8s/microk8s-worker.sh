@@ -3,7 +3,7 @@ grep -qxF "kernel.panic_on_oops = 1" /etc/sysctl.conf || echo "kernel.panic_on_o
 grep -qxF "vm.overcommit_memory = 1" /etc/sysctl.conf || echo "vm.overcommit_memory = 1" | sudo tee -a /etc/sysctl.conf
 sudo sysctl -p
 
-sudo snap install microk8s --classic
+sudo snap install microk8s --classic --channel=1.36/stable
 sudo microk8s status --wait-ready
 sudo microk8s inspect
 sudo sed -i '/\[plugins\."io\.containerd\.grpc\.v1\.cri"\]/a \  device_ownership_from_security_context = true' /var/snap/microk8s/current/args/containerd-template.toml
