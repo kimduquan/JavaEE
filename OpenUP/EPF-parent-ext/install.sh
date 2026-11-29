@@ -1,6 +1,7 @@
-kubectl create secret generic nextauth --from-literal=NEXTAUTH_SECRET="$(openssl rand -hex 32)"
-kubectl create secret generic copilotkit --from-literal=PUBLIC_LICENSE_KEY=""
-kubectl create secret generic stripe --from-literal=STRIPE_API_KEY=""
-kubectl create configmap stripe --from-literal=PRODUCT_ID=""
-helm dependency build EPF-parent-ext
-helm upgrade --install epf-parent EPF-parent-ext --wait --debug
+. ../env.sh ../
+../secret.sh nextauth
+../secret.sh copilotkit
+../secret.sh stripe
+$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create configmap stripe --from-literal=PRODUCT_ID=""
+$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG dependency build EPF-parent-ext
+$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install epf-parent EPF-parent-ext --wait --atomic --debug
