@@ -119,7 +119,7 @@ operatorConfig:
     # -- gRPC timeout in seconds (default: 30)
     grpcTimeout: 30
     # -- Snapshot policy (options: none, volumeGroupSnapshot, volumeSnapshot) (default: "none")
-    snapshotPolicy: "volumeSnapshot"
+    snapshotPolicy: "volumeGroupSnapshot"
     # -- Flag to generate OMap info (default: false)
     generateOMapInfo: false
     # -- File system group policy (e.g., "None", "ReadWriteOnceWithFSType") (default: "File")
@@ -219,7 +219,7 @@ drivers:
     # -- gRPC timeout in seconds (default: 30)
     grpcTimeout: 30
     # -- Snapshot policy (options: none, volumeGroupSnapshot, volumeSnapshot) (default: "none")
-    snapshotPolicy: "volumeSnapshot"
+    snapshotPolicy: "volumeGroupSnapshot"
     # -- Flag to generate OMap info (default: false)
     generateOMapInfo: false
     # -- File system group policy (e.g., "None", "ReadWriteOnceWithFSType") (default: "File")
@@ -366,7 +366,7 @@ drivers:
     # -- gRPC timeout in seconds (default: 30)
     grpcTimeout: 30
     # -- Snapshot policy (options: none, volumeGroupSnapshot, volumeSnapshot) (default: "none")
-    snapshotPolicy: "none"
+    snapshotPolicy: "volumeGroupSnapshot"
     # -- Flag to generate OMap info (default: false)
     generateOMapInfo: false
     # -- File system group policy (e.g., "None", "ReadWriteOnceWithFSType") (default: "File")
@@ -513,7 +513,7 @@ drivers:
     # -- gRPC timeout in seconds (default: 30)
     grpcTimeout: 30
     # -- Snapshot policy (options: none, volumeGroupSnapshot, volumeSnapshot) (default: "volumeSnapshot")
-    snapshotPolicy: "volumeSnapshot"
+    snapshotPolicy: "volumeGroupSnapshot"
     # -- Flag to generate OMap info (default: false)
     generateOMapInfo: false
     # -- File system group policy (e.g., "None", "ReadWriteOnceWithFSType") (default: "File")
@@ -657,7 +657,7 @@ drivers:
     # -- gRPC timeout in seconds (default: 30)
     grpcTimeout: 30
     # -- Snapshot policy (options: none, volumeGroupSnapshot, volumeSnapshot) (default: "volumeSnapshot")
-    snapshotPolicy: "volumeSnapshot"
+    snapshotPolicy: "volumeGroupSnapshot"
     # -- Flag to generate OMap info (default: false)
     generateOMapInfo: false
     # -- File system group policy (e.g., "None", "ReadWriteOnceWithFSType") (default: "File")
