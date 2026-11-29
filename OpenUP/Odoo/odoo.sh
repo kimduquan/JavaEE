@@ -5,7 +5,7 @@ IMAGE_TAG="18.0.20250805-debian-12-r9"
 ../secret.sh odoo
 MNGT_IP=$($kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG get svc -n kube-system --no-headers cilium-ingress | awk '{print $4}')
 MNGT_HOST=$(echo "$MNGT_IP" | tr '.' '-')
-MNGT_HOST="erp.$MNGT_HOST.nip.io"
+MNGT_HOST="$MNGT_HOST.nip.io"
 PROD_HOST="*.$PRODUCTION_ERP_DOMAIN"
 STAGE_HOST="*.$STAGING_ERP_DOMAIN"
 DEV_HOST="*.$DEV_ERP_DOMAIN"
