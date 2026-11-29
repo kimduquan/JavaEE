@@ -144,5 +144,20 @@ else
 			--from-literal=mongodb-replica-set-key=${DEFAULT_PASSWORD} \
 			--dry-run=client -o yaml > "$SECRET_FILE"
 		$kubectl apply -f "$SECRET_FILE"
+	elif [ "$SECRET" = "nextauth" ]; then
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create secret generic $SECRET \
+			--from-literal=NEXTAUTH_SECRET="$(openssl rand -hex 32)" \
+			--dry-run=client -o yaml > "$SECRET_FILE"
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f "$SECRET_FILE"
+	elif [ "$SECRET" = "copilotkit" ]; then
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create secret generic $SECRET \
+			--from-literal=PUBLIC_LICENSE_KEY="" \
+			--dry-run=client -o yaml > "$SECRET_FILE"
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f "$SECRET_FILE"
+	elif [ "$SECRET" = "stripe" ]; then
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create secret generic $SECRET \
+			--from-literal=STRIPE_API_KEY="" \
+			--dry-run=client -o yaml > "$SECRET_FILE"
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f "$SECRET_FILE"
 	fi
 fi
