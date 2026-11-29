@@ -1,7 +1,7 @@
 . ../env.sh ../
 sudo snap info k8s
 sudo snap refresh k8s
-sudo snap install k8s --classic --channel=1.35-classic/stable
+sudo snap install k8s --classic --channel=1.36-classic/candidate
 sudo mkdir "/etc/containerd/hosts.d/$EPF_CLUSTER_IMAGE_REGISTRY"
 sudo cp ../hosts.toml "/etc/containerd/hosts.d/$EPF_CLUSTER_IMAGE_REGISTRY"
 sudo snap restart k8s.containerd
