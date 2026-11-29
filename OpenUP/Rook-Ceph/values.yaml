@@ -310,7 +310,7 @@ drivers:
     #     clusterID: "<cluster-id>"
     # -- List of VolumeGroupSnapshotClass resources to create (requires groupsnapshot.storage.k8s.io/v1 CRD) (default: [])
     # For all available parameters, see <https://github.com/ceph/ceph-csi/blob/devel/examples/rbd/groupsnapshotclass.yaml>
-    volumeGroupSnapshotClasses: []
+    volumeGroupSnapshotClasses:
     # Example:
     # - name: csi-rbd-groupsnapclass
     #   annotations: {}
@@ -321,6 +321,15 @@ drivers:
     #   parameters:
     #     clusterID: "<cluster-id>"
     #     pool: replicapool
+      - name: ceph-block
+        annotations:
+          groupsnapshot.storage.kubernetes.io/is-default-class: "false"
+        deletionPolicy: Delete
+        groupSnapshotterSecretName: rook-csi-rbd-provisioner
+        groupSnapshotterSecretNamespace: "rook-ceph"
+        parameters:
+          clusterID: "rook-ceph"
+          pool: ceph-blockpool
     # -- List of VolumeAttributesClass resources to create (requires storage.k8s.io/v1 VolumeAttributesClass CRD) (default: [])
     # For all available parameters, see <https://github.com/ceph/ceph-csi/blob/devel/examples/rbd/volumeattributesclass.yaml>
     volumeAttributesClasses: []
@@ -602,7 +611,7 @@ drivers:
     #     clusterID: "<cluster-id>"
     # -- List of VolumeGroupSnapshotClass resources to create (requires groupsnapshot.storage.k8s.io/v1 CRD) (default: [])
     # For all available parameters, see <https://github.com/ceph/ceph-csi/blob/devel/examples/cephfs/groupsnapshotclass.yaml>
-    volumeGroupSnapshotClasses: []
+    volumeGroupSnapshotClasses:
     # Example:
     # - name: csi-cephfs-groupsnapclass
     #   annotations: {}
@@ -613,6 +622,16 @@ drivers:
     #   parameters:
     #     clusterID: "<cluster-id>"
     #     fsName: myfs
+      - name: ceph-filesystem
+        annotations:
+          groupsnapshot.storage.kubernetes.io/is-default-class: "false"
+        labels: {}
+        deletionPolicy: Delete
+        groupSnapshotterSecretName: rook-csi-cephfs-provisioner
+        groupSnapshotterSecretNamespace: "rook-ceph"
+        parameters:
+          clusterID: "rook-ceph"
+          fsName: ceph-filesystem
     # -- List of VolumeAttributesClass resources to create (requires storage.k8s.io/v1 VolumeAttributesClass CRD) (default: [])
     # For all available parameters, see <https://github.com/ceph/ceph-csi/blob/devel/examples/cephfs/volumeattributesclass.yaml>
     volumeAttributesClasses: []
