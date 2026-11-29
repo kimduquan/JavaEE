@@ -1,3 +1,7 @@
+. ../env.sh ../
+
+cd ../
+
 cd EPF-agent-webapp
 git clean -f -d
 ./build.sh
