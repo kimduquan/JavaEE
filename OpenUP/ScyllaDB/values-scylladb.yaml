@@ -908,7 +908,7 @@ persistence:
   mountPath: /bitnami/scylladb
   ## @param persistence.size PVC Storage Request for Scylladb data volume
   ##
-  size: 1Gi
+  size: 10Gi
   commitLog:
     ## @param persistence.commitLog.storageClass PVC Storage Class for Scylladb Commit Log volume
     ## Storage class to use with SCYLLADB_COMMITLOG_DIR to reduce the concurrence for writing data and commit logs
