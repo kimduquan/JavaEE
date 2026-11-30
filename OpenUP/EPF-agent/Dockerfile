@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-COPY --exclude=Dockerfile --exclude=*venv / /agent
+COPY agent /agent
 
 WORKDIR /agent
 
