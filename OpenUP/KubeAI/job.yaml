@@ -8,7 +8,7 @@ spec:
       runtimeClassName: nvidia
       containers:
       - name: ollama
-        image: ollama/ollama:latest
+        image: ollama/ollama:0.40.19
         env:
         - name: OLLAMA_MODELS
           value: /model

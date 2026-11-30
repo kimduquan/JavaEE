@@ -1,15 +1,11 @@
-sudo microk8s ctr image pull docker.io/vllm/vllm-openai:v0.31.0
-helm repo add kubeai https://www.kubeai.org
-helm repo update
 . ../env.sh ../
+$helm repo add kubeai https://www.kubeai.org
+$helm repo update
+#../registry.sh docker.io "vllm/vllm-openai:v0.31.0"
 ../secret.sh huggingface
-kubectl apply -f pvc.yaml
-#kubectl delete -f job.yaml
-#kubectl apply -f job.yaml
-#VOLUME_NAME=$(kubectl get pvc model-pvc -o jsonpath='{.spec.volumeName}')
-#HOST_PATH=$(kubectl get pv $VOLUME_NAME -o jsonpath='{.spec.hostPath.path}')
-#cp ~/gemma-4-E4B_q4_0-it.gguf $HOST_PATH
-#kubectl logs -f jobs/ollama-load-model-to-pvc
-helm upgrade --install kubeai kubeai/kubeai --wait -f values.yaml
-helm upgrade --install --reuse-values --wait kubeai-models kubeai/models -f models/values.yaml
+$kubectl apply -f pvc.yaml
+#$kubectl delete --wait -f job.yaml
+#$kubectl apply -f job.yaml
+$helm upgrade --install kubeai kubeai/kubeai --wait -f values.yaml
+$helm upgrade --install --reuse-values --wait kubeai-models kubeai/models -f models/values.yaml
 #kubectl patch Model granite-4.1-3b-awq-int4 -p '{"metadata":{"finalizers":[]}}' --type=merge
