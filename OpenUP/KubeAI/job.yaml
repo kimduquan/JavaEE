@@ -34,6 +34,7 @@ spec:
             echo "Model directories not found"
             exit 1
           fi
+          /bin/ollama cp gemma4:e4b-it-qat gemma4-e4b-it-qat
           
           echo "Model setup completed successfully"
           ls -la /model/manifests/registry.ollama.ai/library/gemma4/e4b-it-qat
