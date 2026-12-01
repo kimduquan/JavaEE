@@ -113,16 +113,16 @@ modelServerPods:
         - ALL
   # JSONPatch to apply to the model server pods
   # Invalid patches will be ignored.
-  jsonPatches:
+  jsonPatches: []
   # - op: add
   #   path: /spec/priorityClassName
   #   value: kubeai-model-server
-    - op: remove
-      path: /spec/containers/0/startupProbe
-    - op: remove
-      path: /spec/containers/0/readinessProbe
-    - op: remove
-      path: /spec/containers/0/livenessProbe
+  #  - op: remove
+  #    path: /spec/containers/0/startupProbe
+  #  - op: remove
+  #    path: /spec/containers/0/readinessProbe
+  #  - op: remove
+  #    path: /spec/containers/0/livenessProbe
 
 modelRollouts:
   # The number of replicas to add when rolling out a new model.

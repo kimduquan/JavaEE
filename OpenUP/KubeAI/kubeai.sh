@@ -12,4 +12,5 @@ HOST="llm-$HOST.nip.io"
 $helm upgrade --install kubeai kubeai/kubeai --version "0.25.1" --wait -f values.yaml \
 	--set "ingress.rules[0].host=$HOST"
 $helm upgrade --install --reuse-values --wait kubeai-models kubeai/models --version "0.25.1" -f models/values.yaml
+#$kubectl exec -it model-gemma4-e4b-it-qat-5f7f748bf5-7c246 -- ollama run gemma4-e4b-it-qat
 #kubectl patch Model granite-4.1-3b-awq-int4 -p '{"metadata":{"finalizers":[]}}' --type=merge
