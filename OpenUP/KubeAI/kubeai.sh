@@ -4,8 +4,8 @@ $helm repo update
 #../registry.sh docker.io "vllm/vllm-openai:v0.31.0"
 ../secret.sh huggingface
 $kubectl apply -f pvc.yaml
-#$kubectl delete --wait -f job.yaml
-#$kubectl apply -f job.yaml
+$kubectl delete --wait -f job.yaml
+$kubectl create -f job.yaml
 IP=$($kubectl get svc -n kube-system --no-headers cilium-ingress | awk '{print $4}')
 HOST=$(echo "$IP" | tr '.' '-')
 HOST="llm-$HOST.nip.io"

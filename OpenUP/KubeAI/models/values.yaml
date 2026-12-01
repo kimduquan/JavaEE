@@ -744,14 +744,16 @@ catalog:
     engine: FasterWhisper
     resourceProfile: cpu:1
   gemma4-e4b-it-qat:
-    enabled: false
+    enabled: true
     features: ["TextGeneration"]
     url: "pvc://model-pvc?model=gemma4:e4b-it-qat"
     engine: OLlama
     env:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_KEEP_ALIVE: "-1"
+      OLLAMA_KV_CACHE_TYPE: "q4_0"
+      OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_CONTEXT_LENGTH: "131072"
-      OLLAMA_FLASH_ATTENTION: "true"
-      OLLAMA_NO_CLOUD: "true"
     resourceProfile: nvidia-gpu-t4:1
   granite-4.2-8b-nvfp4:
     enabled: false
@@ -787,7 +789,7 @@ catalog:
     resourceProfile: nvidia-gpu-t4:1
     cacheProfile: vllm
   gemma-4-e2b-it-qat-w4a16-ct:
-    enabled: true
+    enabled: false
     features: ["TextGeneration"]
     url: "hf://google/gemma-4-E2B-it-qat-w4a16-ct"
     engine: VLLM
