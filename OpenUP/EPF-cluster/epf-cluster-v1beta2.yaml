@@ -53,7 +53,7 @@ spec:
                 - ReadWriteMany
                 resources:
                   requests:
-                    storage: 20Gi
+                    storage: 30Gi
                 storageClassName: ceph-rbd
                 volumeMode: Block
               source:
@@ -156,7 +156,7 @@ spec:
                 - ReadWriteMany
                 resources:
                   requests:
-                    storage: 15Gi
+                    storage: 20Gi
                 storageClassName: ceph-rbd
                 volumeMode: Block
               source:
@@ -235,7 +235,7 @@ metadata:
     cluster.x-k8s.io/cluster-api-autoscaler-node-group-min-size: "0"
     capacity.cluster-autoscaler.kubernetes.io/memory: "2560Mi"
     capacity.cluster-autoscaler.kubernetes.io/cpu: "2"
-    capacity.cluster-autoscaler.kubernetes.io/ephemeral-disk: "15Gi"
+    capacity.cluster-autoscaler.kubernetes.io/ephemeral-disk: "20Gi"
 spec:
   clusterName: epf-cluster
   replicas: 0
