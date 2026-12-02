@@ -754,6 +754,7 @@ catalog:
       OLLAMA_KV_CACHE_TYPE: "q4_0"
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_CONTEXT_LENGTH: "131072"
+    minReplicas: 1
     resourceProfile: nvidia-gpu-t4:1
   granite-4.2-8b-nvfp4:
     enabled: false
