@@ -2,9 +2,9 @@
 name = "epf-agent"
 version = "0.1.0"
 dependencies = [
-    "deepagents-acp",
-    "deepagents",
-    "langchain-acp",
-    "langchain",
-    "langgraph"
+    "deepagents==0.7.44",
+    "deepagents-acp==0.1.0",
+    "langchain-acp==1.0.0",
+    "langchain==1.5.2",
+    "langgraph==1.2.25"
 ]
