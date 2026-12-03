@@ -4,6 +4,3 @@
 [submodule "OpenUP/Keycloak/bitnami/containers"]
 	path = OpenUP/Keycloak/bitnami/containers
 	url = https://github.com/bitnami/containers.git
-[submodule "OpenUP/acp-components"]
-	path = OpenUP/acp-components
-	url = https://github.com/zvzuola/acp-components.git
