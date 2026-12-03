@@ -42,6 +42,8 @@ $helm upgrade --install ceph-csi-drivers --namespace rook-ceph --wait --timeout 
 $kubectl wait -n rook-ceph -l app=rook-ceph.rbd.csi.ceph.com-ctrlplugin pod --for condition=Ready --timeout=1200s
 $kubectl wait -n rook-ceph -l app=rook-ceph.cephfs.csi.ceph.com-ctrlplugin pod --for condition=Ready --timeout=1200s
 
+# $kubectl -n rook-ceph patch CephCluster/rook-ceph -p '{"metadata":{"finalizers":[]}}' --type=merge
+
 . ../../Rook-Ceph/external/export-env.sh
 
 ../../Rook-Ceph/external/import-external-cluster.sh
