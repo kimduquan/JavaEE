@@ -10,3 +10,4 @@ $kubectl get volumesnapshotcontent -A -o jsonpath='{range .items[*]}{.spec.volum
 
 $kubectl --kubeconfig=$EPF_MANAGEMENT_KUBE_CONFIG -n rook-ceph exec -it deploy/rook-ceph-tools -- rbd du -p ceph-blockpool
 $kubectl --kubeconfig=$EPF_MANAGEMENT_KUBE_CONFIG -n rook-ceph exec -it deploy/rook-ceph-tools -- rbd trash ls ceph-blockpool
+$kubectl --kubeconfig=$EPF_MANAGEMENT_KUBE_CONFIG -n rook-ceph exec -it deploy/rook-ceph-tools -- ceph df
