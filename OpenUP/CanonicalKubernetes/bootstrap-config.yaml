@@ -19,7 +19,7 @@ cluster-config:
   gateway:
     enabled: false
   metrics-server:
-    enabled: true
+    enabled: false
 control-plane-taints: []
 etcd-port: 2390
 etcd-peer-port: 2391
