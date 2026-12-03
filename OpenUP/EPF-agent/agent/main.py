@@ -1,19 +1,97 @@
 import asyncio
-import litellm
-
+import os
+from langchain_core.language_models import BaseChatModel
+from langchain_litellm.chat_models.litellm import ChatLiteLLM
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.base import BaseStore
+from langchain_core.tools import BaseTool
+from langchain_core.messages import SystemMessage
+from langchain.agents.middleware.types import (
+    AgentMiddleware,
+    InputAgentState,
+    OutputAgentState
+)
+from langgraph.types import Checkpointer
+from langgraph.cache.base import BaseCache
+from langchain.agents.structured_output import AutoStrategy, ResponseFormat
+from deepagents.backends.protocol import BackendProtocol
+from langchain.agents.middleware import InterruptOnConfig
+from deepagents.middleware.filesystem import FilesystemPermission
+from deepagents.middleware.async_subagents import AsyncSubAgent
 from acp import run_agent
-from deepagents import create_deep_agent
+from deepagents import DeepAgentState, create_deep_agent
 from langgraph.checkpoint.memory import MemorySaver
 from deepagents_acp.server import AgentServerACP
 
+LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
+
+class EPFAgentState(DeepAgentState):
+    """"""
+
+class EPFAgentContext:
+    """"""
+
+class EPFAgentResponse(dict):
+    """"""
+
+def get_model() -> BaseChatModel :
+    return ChatLiteLLM(model=LLM_MODEL)
+
+async def create_sub_agent() -> AsyncSubAgent:
+    return None
+
+async def get_checkpointer() -> Checkpointer:
+    return MemorySaver()
+
+async def get_store() -> BaseStore:
+    return None
+
+async def get_cache() -> BaseCache:
+    return None
+
+async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+    model: BaseChatModel = get_model()
+    tools: list[BaseTool] = []
+    system_prompt: SystemMessage = None
+    middleware: list[AgentMiddleware] = []
+    subagents: list[AsyncSubAgent] = []
+    skills: list[str] = []
+    memory: list[str] = []
+    permissions: list[FilesystemPermission] = []
+    backend: BackendProtocol = None
+    interrupt_on: InterruptOnConfig = None
+    response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
+    state_schema = EPFAgentState
+    context_schema = EPFAgentContext
+    checkpointer: Checkpointer = await get_checkpointer()
+    store: BaseStore = await get_store()
+    debug: bool = False
+    name: str = ""
+    cache: BaseCache = await get_cache()
+    agent: CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]] = create_deep_agent(
+            model=model,
+            tools=tools,
+            system_prompt=system_prompt,
+            middleware=middleware,
+            subagents=subagents,
+            skills=skills,
+            memory=memory,
+            permissions=permissions,
+            backend=backend,
+            interrupt_on=interrupt_on,
+            response_format=response_format,
+            state_schema=state_schema,
+            context_schema=context_schema,
+            checkpointer=checkpointer,
+            store=store,
+            debug=debug,
+            name=name,
+            cache=cache
+        )
+    return agent
+
 async def main() -> None:
-    # Initialize litellm client for the desired model
-    agent = create_deep_agent(
-        model="litellm:ollama/north-mini-code-1.0",
-        system_prompt="You are a helpful coding assistant",
-        checkpointer=MemorySaver(),
-    )
-    
+    agent = await create_agent()
     server = AgentServerACP(agent)
     await run_agent(server)
 
