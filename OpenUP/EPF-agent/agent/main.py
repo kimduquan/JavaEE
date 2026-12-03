@@ -15,11 +15,14 @@ from langgraph.types import Checkpointer
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol
-from langchain.agents.middleware import InterruptOnConfig
-from deepagents.middleware.filesystem import FilesystemPermission
-from deepagents.middleware.async_subagents import AsyncSubAgent
+from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware, SummarizationMiddleware
+from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
+from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPermission
+from deepagents.middleware.async_subagents import AsyncSubAgent, AsyncSubAgentMiddleware
+from deepagents.middleware.skills import SkillSource, SkillsMiddleware
+from deepagents.middleware.unsupported_content import UnsupportedContentMiddleware
 from acp import run_agent
-from deepagents import DeepAgentState, create_deep_agent
+from deepagents import DeepAgentState, MemoryMiddleware, SubAgentMiddleware, create_deep_agent
 from langgraph.checkpoint.memory import MemorySaver
 from deepagents_acp.server import AgentServerACP
 
@@ -54,13 +57,26 @@ async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, I
     model: BaseChatModel = get_model()
     tools: list[BaseTool] = []
     system_prompt: SystemMessage = None
-    middleware: list[AgentMiddleware] = []
     subagents: list[AsyncSubAgent] = []
-    skills: list[str] = []
-    memory: list[str] = []
-    permissions: list[FilesystemPermission] = []
     backend: BackendProtocol = None
-    interrupt_on: InterruptOnConfig = None
+    skill_sources: list[SkillSource] = []
+    memory: list[str] = []
+    interrupt_on: InterruptOnConfig = InterruptOnConfig()
+    middleware: list[AgentMiddleware] = [
+        FilesystemMiddleware(),
+        #SubAgentMiddleware(),
+        SummarizationMiddleware(model=model),
+        PatchToolCallsMiddleware(),
+        AsyncSubAgentMiddleware(async_subagents=subagents),
+        SkillsMiddleware(backend=backend, sources=skill_sources),
+        #AnthropicPromptCachingMiddleware(),
+        MemoryMiddleware(backend=backend, sources=memory),
+        HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
+        UnsupportedContentMiddleware(),
+        ModelRefusalMiddleware()
+    ]
+    skills: list[str] = []
+    permissions: list[FilesystemPermission] = []
     response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
     state_schema = EPFAgentState
     context_schema = EPFAgentContext
