@@ -1,9 +1,10 @@
 [project]
 name = "epf-agent"
 version = "0.1.0"
-
-[project.dependencies]
-acp = ">=1.0.0"
-deepagents = ">=0.1.0"
-langchain-langgraph = ">=0.1.0"
-deepagents-acp = ">=0.1.0"
+dependencies = [
+    "deepagents-acp",
+    "deepagents",
+    "langchain-acp",
+    "langchain",
+    "langgraph"
+]
