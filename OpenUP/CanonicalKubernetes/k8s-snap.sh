@@ -9,6 +9,7 @@ sudo k8s kubectl label node $NODENAME nvidia.com/gpu.present=true
 sudo k8s kubectl annotate namespace default clustermesh.cilium.io/global="true"
 sudo snap install kubectl --classic
 sudo k8s config > ~/.kube/config
+sudo snap install helm --classic
 
 sudo mkdir -p "/etc/containerd/hosts.d/$EPF_CLUSTER_IMAGE_REGISTRY"
 sudo cp ../hosts.toml "/etc/containerd/hosts.d/$EPF_CLUSTER_IMAGE_REGISTRY"
