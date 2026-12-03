@@ -1,5 +1,8 @@
 . env.sh ./
 
+rm -r -d $SECRET_DIR
+mkdir $SECRET_DIR
+
 cd NVIDIA-Container-Toolkit
 ./nvidia-container-toolkit.sh
 cd ../
