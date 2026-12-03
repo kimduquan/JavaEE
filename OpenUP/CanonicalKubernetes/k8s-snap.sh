@@ -14,5 +14,3 @@ sudo snap install helm --classic
 sudo mkdir -p "/etc/containerd/hosts.d/$EPF_CLUSTER_IMAGE_REGISTRY"
 sudo cp ../hosts.toml "/etc/containerd/hosts.d/$EPF_CLUSTER_IMAGE_REGISTRY"
 sudo snap restart k8s.containerd
-
-./cilium.sh
