@@ -41,7 +41,7 @@ toolbox:
   labels: {}
   # -- Toolbox container security context
   containerSecurityContext:
-    runAsNonRoot: true
+    runAsNonRoot: false
     runAsUser: 2016
     runAsGroup: 2016
     capabilities:
