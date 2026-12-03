@@ -2,7 +2,7 @@ import asyncio
 import os
 from langchain_core.language_models import BaseChatModel
 from langchain_litellm.chat_models.litellm import ChatLiteLLM
-from langgraph.graph.state import CompiledStateGraph
+from langgraph.graph.state import CompiledStateGraph, dataclass
 from langgraph.store.base import BaseStore
 from langchain_core.tools import BaseTool
 from langchain_core.messages import SystemMessage
@@ -31,7 +31,8 @@ class EPFAgentState(DeepAgentState):
 class EPFAgentContext:
     """"""
 
-class EPFAgentResponse(dict):
+@dataclass
+class EPFAgentResponse:
     """"""
 
 def get_model() -> BaseChatModel :
