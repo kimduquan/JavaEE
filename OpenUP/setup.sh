@@ -8,10 +8,6 @@ cd NVIDIA-device-plugin
 ./nvidia-device-plugin.sh
 cd ../
 
-cd CanonicalKubernetes
-./cilium.sh
-cd ../
-
 cd CSI-Snapshotter
 ./csi-snapshotter.sh "v8.7.1"
 cd ../
