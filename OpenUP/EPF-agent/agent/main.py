@@ -32,7 +32,15 @@ class EPFAgentState(DeepAgentState):
     """"""
 
 class EPFAgentContext:
-    """"""
+    __session_id: str
+    def __init__(self, authorization: HTTPAuthorizationCredentials, claims: Any, organization: str, session_id: str):
+        self.__authorization = authorization
+        self.__claims = claims
+        self.__organization = organization
+        self.__session_id = session_id
+
+    def get_session_id(self) -> str:
+        return self.__session_id
 
 @dataclass
 class EPFAgentResponse:
@@ -53,59 +61,53 @@ async def get_store() -> BaseStore:
 async def get_cache() -> BaseCache:
     return None
 
-async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
-    model: BaseChatModel = get_model()
-    tools: list[BaseTool] = []
-    system_prompt: SystemMessage = None
-    subagents: list[AsyncSubAgent] = []
-    backend: BackendProtocol = None
-    skill_sources: list[SkillSource] = []
-    memory: list[str] = []
-    interrupt_on: InterruptOnConfig = InterruptOnConfig()
-    middleware: list[AgentMiddleware] = [
-        FilesystemMiddleware(),
-        #SubAgentMiddleware(),
-        SummarizationMiddleware(model=model),
-        PatchToolCallsMiddleware(),
-        AsyncSubAgentMiddleware(async_subagents=subagents),
-        SkillsMiddleware(backend=backend, sources=skill_sources),
-        #AnthropicPromptCachingMiddleware(),
-        MemoryMiddleware(backend=backend, sources=memory),
-        HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
-        UnsupportedContentMiddleware(),
-        ModelRefusalMiddleware()
-    ]
-    skills: list[str] = []
-    permissions: list[FilesystemPermission] = []
-    response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
-    state_schema = EPFAgentState
-    context_schema = EPFAgentContext
-    checkpointer: Checkpointer = await get_checkpointer()
-    store: BaseStore = await get_store()
-    debug: bool = False
-    name: str = ""
-    cache: BaseCache = await get_cache()
-    agent: CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]] = create_deep_agent(
-            model=model,
-            tools=tools,
-            system_prompt=system_prompt,
-            middleware=middleware,
-            subagents=subagents,
-            skills=skills,
-            memory=memory,
-            permissions=permissions,
-            backend=backend,
-            interrupt_on=interrupt_on,
-            response_format=response_format,
-            state_schema=state_schema,
-            context_schema=context_schema,
-            checkpointer=checkpointer,
-            store=store,
-            debug=debug,
-            name=name,
-            cache=cache
+async def create_agent(
+        session_id: str,
+        model: BaseChatModel,
+        tools: list[BaseTool],
+        system_prompt: SystemMessage,
+        subagents: list[AsyncSubAgent],
+        middleware: list[AgentMiddleware],
+        skill_sources: list[SkillSource],
+        memory: list[str],
+        interrupt_on: InterruptOnConfig = InterruptOnConfig(),
+        permissions: list[FilesystemPermission] = [],
+        response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse),
+        state_schema=EPFAgentState,
+        context_schema=EPFAgentContext,
+        
+        checkpointer: Checkpointer = None,
+        store: BaseStore = None,
+        cache: BaseCache = None,
+        debug: bool = False,
+        name: str = "",
+    ) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+        # Default checkpointer, store, and cache for non-remote use cases (if needed)
+        checkpointer = checkpointer if checkpointer else await get_checkpointer(session_id)
+        store = store if store else await get_store(session_id)
+        cache = cache if cache else await get_cache(session_id)
+
+        agent: CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]] = create_deep_agent(
+                model=model,
+                tools=tools,
+                system_prompt=system_prompt,
+                middleware=middleware,
+                subagents=subagents,
+                skills=skill_sources,
+                memory=memory,
+                permissions=permissions,
+                backend=BackendProtocol(), # Initialize backend explicitly
+                interrupt_on=interrupt_on,
+                response_format=response_format,
+                state_schema=state_schema,
+                context_schema=context_schema,
+                checkpointer=checkpointer,
+                store=store,
+                cache=cache,
+                debug=debug,
+                name=name,
         )
-    return agent
+        return agent
 
 async def main() -> None:
     agent = await create_agent()
