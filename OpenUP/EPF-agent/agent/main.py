@@ -46,16 +46,16 @@ def get_model() -> BaseChatModel :
 async def create_sub_agent() -> AsyncSubAgent:
     return None
 
-async def get_checkpointer() -> Checkpointer:
+def get_checkpointer() -> Checkpointer:
     return MemorySaver()
 
-async def get_store() -> BaseStore:
+def get_store() -> BaseStore:
     return None
 
-async def get_cache() -> BaseCache:
+def get_cache() -> BaseCache:
     return None
 
-async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
     model: BaseChatModel = get_model()
     tools: list[BaseTool] = []
     system_prompt: SystemMessage = None
@@ -82,11 +82,11 @@ async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, I
     response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
     state_schema = EPFAgentState
     context_schema = EPFAgentContext
-    checkpointer: Checkpointer = await get_checkpointer()
-    store: BaseStore = await get_store()
+    checkpointer: Checkpointer = get_checkpointer()
+    store: BaseStore = get_store()
     debug: bool = False
     name: str = ""
-    cache: BaseCache = await get_cache()
+    cache: BaseCache = get_cache()
     agent: CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]] = create_deep_agent(
             model=model,
             tools=tools,
@@ -109,8 +109,8 @@ async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, I
         )
     return agent
 
-async def create_agent_session(session_context: AgentSessionContext) -> CompiledStateGraph[Any, Any, Any, Any]:
-    return await create_agent()
+def create_agent_session(session_context: AgentSessionContext) -> CompiledStateGraph[Any, None, Any, Any]:
+    return create_agent()
 
 async def create_server() -> asyncio.Server:
     acp_agent = AgentServerACP(agent=create_agent_session)
