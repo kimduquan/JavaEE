@@ -112,10 +112,14 @@ async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, I
 async def create_agent_session(session_context: AgentSessionContext) -> CompiledStateGraph[Any, Any, Any, Any]:
     return await create_agent()
 
-async def main() -> None:
+async def create_server() -> asyncio.Server:
     acp_agent = AgentServerACP(agent=create_agent_session)
-    await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
-    
+    server = await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
+    return server
+
+async def main() -> None:
+    server = await create_server()
+    await server.serve_forever()
 
 if __name__ == "__main__":
     asyncio.run(main())
