@@ -26,9 +26,10 @@ from deepagents import DeepAgentState, MemoryMiddleware, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.memory import MemorySaver
 
+DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
 HOST = os.environ.get("HOST", "0.0.0.0")
-PORT = os.environ.get("PORT", "8080")
+PORT = os.environ.get("PORT", "8123")
 
 class EPFAgentState(DeepAgentState):
     """"""
@@ -82,11 +83,10 @@ def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAg
     response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
     state_schema = EPFAgentState
     context_schema = EPFAgentContext
-    checkpointer: Checkpointer = get_checkpointer()
-    store: BaseStore = get_store()
-    debug: bool = False
-    name: str = ""
-    cache: BaseCache = get_cache()
+    checkpointer = get_checkpointer()
+    store = get_store()
+    name: str = "EPF-agent"
+    cache = get_cache()
     agent: CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]] = create_deep_agent(
             model=model,
             tools=tools,
@@ -103,7 +103,7 @@ def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAg
             context_schema=context_schema,
             checkpointer=checkpointer,
             store=store,
-            debug=debug,
+            debug=DEBUG,
             name=name,
             cache=cache
         )
