@@ -38,9 +38,11 @@ VM_IP=$(kubectl get vmi --no-headers | awk '{print $4}')
 
 $kubectl wait cluster epf-cluster --for condition=ControlPlaneAvailable --timeout=3600s
 
+cd ../
 cd CSI-Snapshotter
 ./csi-snapshotter.sh "v8.4.0" "${EPF_CLUSTER_KUBE_CONFIG}"
 cd ../
+cd EPF-cluster
 
 cd Rook-Ceph
 ./rook-ceph.sh
