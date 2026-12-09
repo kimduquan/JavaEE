@@ -1,8 +1,9 @@
 import asyncio
 import os
+from typing import Any
 from langchain_core.language_models import BaseChatModel
 from langchain_litellm.chat_models.litellm import ChatLiteLLM
-from langgraph.graph.state import CompiledStateGraph, dataclass
+from langgraph.graph.state import Checkpointer, CompiledStateGraph, dataclass
 from langgraph.store.base import BaseStore
 from langchain_core.tools import BaseTool
 from langchain_core.messages import SystemMessage
@@ -11,7 +12,7 @@ from langchain.agents.middleware.types import (
     InputAgentState,
     OutputAgentState
 )
-from langgraph.types import Checkpointer
+from acpremote.server import serve_acp
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol
@@ -21,12 +22,13 @@ from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPer
 from deepagents.middleware.async_subagents import AsyncSubAgent, AsyncSubAgentMiddleware
 from deepagents.middleware.skills import SkillSource, SkillsMiddleware
 from deepagents.middleware.unsupported_content import UnsupportedContentMiddleware
-from acp import run_agent
-from deepagents import DeepAgentState, MemoryMiddleware, SubAgentMiddleware, create_deep_agent
+from deepagents import DeepAgentState, MemoryMiddleware, create_deep_agent
+from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.memory import MemorySaver
-from deepagents_acp.server import AgentServerACP
 
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
+HOST = os.environ.get("HOST", "0.0.0.0")
+PORT = os.environ.get("PORT", "8080")
 
 class EPFAgentState(DeepAgentState):
     """"""
@@ -67,7 +69,7 @@ async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, I
         #SubAgentMiddleware(),
         SummarizationMiddleware(model=model),
         PatchToolCallsMiddleware(),
-        AsyncSubAgentMiddleware(async_subagents=subagents),
+        #AsyncSubAgentMiddleware(async_subagents=subagents),
         SkillsMiddleware(backend=backend, sources=skill_sources),
         #AnthropicPromptCachingMiddleware(),
         MemoryMiddleware(backend=backend, sources=memory),
@@ -90,7 +92,7 @@ async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, I
             tools=tools,
             system_prompt=system_prompt,
             middleware=middleware,
-            subagents=subagents,
+            #subagents=subagents,
             skills=skills,
             memory=memory,
             permissions=permissions,
@@ -107,10 +109,13 @@ async def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, I
         )
     return agent
 
+async def create_agent_session(session_context: AgentSessionContext) -> CompiledStateGraph[Any, Any, Any, Any]:
+    return await create_agent()
+
 async def main() -> None:
-    agent = await create_agent()
-    server = AgentServerACP(agent)
-    await run_agent(server)
+    acp_agent = AgentServerACP(agent=create_agent_session)
+    await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
+    
 
 if __name__ == "__main__":
     asyncio.run(main())
