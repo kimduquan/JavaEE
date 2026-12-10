@@ -1,7 +1,7 @@
 . ../env.sh ../
 sudo snap info k8s
 sudo snap refresh k8s
-sudo snap install k8s --classic --channel=1.36-classic/candidate
+sudo snap install k8s --classic --channel=1.36-classic/stable
 sudo k8s bootstrap --file bootstrap-config.yaml --timeout 5m
 sudo k8s status --wait-ready --timeout 5m
 NODENAME=$(cat /etc/hostname)
