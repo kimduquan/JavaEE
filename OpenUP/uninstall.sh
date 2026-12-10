@@ -1,8 +1,6 @@
-
-./stop.sh
-
 sudo snap remove kubectl --purge
-sudo snap remove microk8s --purge
+sudo snap remove helm --purge
+sudo snap remove k8s --purge
 
 sudo umount /var/lib/kubelet
 sudo rm -rf /var/lib/kubelet
