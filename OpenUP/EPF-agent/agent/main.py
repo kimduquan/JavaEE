@@ -27,6 +27,8 @@ from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.redis import RedisSaver
 from langgraph.store.redis import RedisStore
 from redisvl.redis.connection import RedisConnectionFactory
+from deepagents.backends.filesystem import FilesystemBackend
+from acp.schema import SessionMode, SessionModeState
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
@@ -49,8 +51,10 @@ class EPFAgentContext:
 class EPFAgentResponse:
     """"""
 
-def get_model() -> BaseChatModel :
-    return ChatLiteLLM(model=LLM_MODEL)
+def get_model(model: str | None) -> BaseChatModel:
+    if model is None:
+        model = LLM_MODEL
+    return ChatLiteLLM(model=model)
 
 def create_sub_agents() -> list[SubAgent]:
     return []
@@ -69,12 +73,31 @@ def get_cache() -> BaseCache:
     redis = RedisConnectionFactory.get_redis_connection(REDIS_URL)
     return RedisCache(redis=redis)
 
-def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
-    model: BaseChatModel = get_model()
+def get_system_prompt(mode: str) -> SystemMessage:
+    if mode == "Plan":
+        system_prompt = SystemMessage(content="You are a strategic consultant specializing in architecture and design. Your primary goal is to deeply understand the user's requirements, explore approaches, identify tradeoffs, and create a comprehensive design document before writing code.")
+    elif mode == "Build":
+        system_prompt = SystemMessage(content="You are an expert implementer. Your primary goal is to efficiently translate well-defined plans into working code, utilizing available tools and focusing on implementation details.")
+    else:
+        system_prompt = SystemMessage(content="You are a versatile agent designed to assist with both planning and execution.")
+    return system_prompt
+
+def get_agent_models() -> list[dict[str, str]]:
+    return ["gemma4-e4b-it-qat"]
+
+def get_agent_modes() -> SessionModeState:
+    planMode = SessionMode(id="plan", name="Plan", description="Plan")
+    doMode = SessionMode(id="do", name="Do", description="Do")
+    checkMode = SessionMode(id="check", name="Check", description="Check")
+    actionMode = SessionMode(id="act", name="Action", description="Action")
+    return SessionModeState(current_mode_id=planMode.id, available_modes=[planMode,doMode,checkMode,actionMode])
+
+def create_agent(session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+    model: BaseChatModel = get_model(session_context.model)
     tools: list[BaseTool] = []
-    system_prompt: SystemMessage = None
+    system_prompt = get_system_prompt(session_context.mode)
     subagents = create_sub_agents()
-    backend: BackendProtocol = None
+    backend: BackendProtocol = FilesystemBackend(root_dir=session_context.cwd, virtual_mode=True)
     skill_sources: list[SkillSource] = []
     memory: list[str] = []
     interrupt_on: InterruptOnConfig = InterruptOnConfig()
@@ -121,10 +144,12 @@ def create_agent() -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAg
     return agent
 
 def create_agent_session(session_context: AgentSessionContext) -> CompiledStateGraph[Any, None, Any, Any]:
-    return create_agent()
+    return create_agent(session_context)
 
 async def create_server() -> asyncio.Server:
-    acp_agent = AgentServerACP(agent=create_agent_session)
+    models = get_agent_models()
+    modes = get_agent_modes()
+    acp_agent = AgentServerACP(agent=create_agent_session, modes=modes, models=models, load_sessions=True)
     server = await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
     return server
 
