@@ -1,3 +1,4 @@
+from abc import abstractmethod
 import asyncio
 import os
 from typing import Any
@@ -51,100 +52,170 @@ class EPFAgentContext:
 class EPFAgentResponse:
     """"""
 
-def get_model(model: str | None) -> BaseChatModel:
-    if model is None:
-        model = LLM_MODEL
-    return ChatLiteLLM(model=model)
+class EPFAgent:
 
-def create_sub_agents() -> list[SubAgent]:
-    return []
+    def __init__(self, mode: SessionMode, system_prompt: SystemMessage):
+        self._mode = mode
+        self._system_prompt = system_prompt
 
-def get_checkpointer() -> Checkpointer:
-    with RedisSaver.from_conn_string(REDIS_URL) as redis_saver:
-        redis_saver.setup()
-        return redis_saver
+    def get_model(self, model: str | None) -> BaseChatModel:
+        if model is None:
+            model = LLM_MODEL
+        return ChatLiteLLM(model=model)
 
-def get_store() -> BaseStore:
-    with RedisStore.from_conn_string(REDIS_URL) as redis_store:
-        redis_store.setup()
-        return redis_store
+    def get_sub_agents(self) -> list[SubAgent]:
+        return []
 
-def get_cache() -> BaseCache:
-    redis = RedisConnectionFactory.get_redis_connection(REDIS_URL)
-    return RedisCache(redis=redis)
+    def get_checkpointer(self) -> Checkpointer:
+        with RedisSaver.from_conn_string(REDIS_URL) as redis_saver:
+            redis_saver.setup()
+            return redis_saver
 
-def get_system_prompt(mode: str) -> SystemMessage:
-    if mode == "Plan":
-        system_prompt = SystemMessage(content="You are a strategic consultant specializing in architecture and design. Your primary goal is to deeply understand the user's requirements, explore approaches, identify tradeoffs, and create a comprehensive design document before writing code.")
-    elif mode == "Build":
-        system_prompt = SystemMessage(content="You are an expert implementer. Your primary goal is to efficiently translate well-defined plans into working code, utilizing available tools and focusing on implementation details.")
-    else:
-        system_prompt = SystemMessage(content="You are a versatile agent designed to assist with both planning and execution.")
-    return system_prompt
+    def get_store(self) -> BaseStore:
+        with RedisStore.from_conn_string(REDIS_URL) as redis_store:
+            redis_store.setup()
+            return redis_store
+
+    def get_cache(self) -> BaseCache:
+        redis = RedisConnectionFactory.get_redis_connection(REDIS_URL)
+        return RedisCache(redis=redis)
+
+    def get_system_prompt(self) -> SystemMessage:
+        return self._system_prompt
+
+    def get_tools(self) -> list[BaseTool]:
+        return []
+
+    def get_backend(self, session_context: AgentSessionContext) -> BackendProtocol:
+        return FilesystemBackend(root_dir=session_context.cwd, virtual_mode=True)
+
+    def get_memory(self, session_context: AgentSessionContext) -> list[str]:
+        return []
+
+    def get_interrupt_on(self) -> InterruptOnConfig:
+        return InterruptOnConfig()
+
+    def get_skills(self) -> list[str]:
+        return []
+
+    def get_permissions(self) -> list[FilesystemPermission]:
+        return []
+
+    def create_session(self, session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+        model: BaseChatModel = self.get_model(session_context.model)
+        tools: list[BaseTool] = self.get_tools()
+        system_prompt = self.get_system_prompt(session_context.mode)
+        subagents = self.get_sub_agents()
+        backend: BackendProtocol = self.get_backend(session_context=session_context)
+        skill_sources: list[SkillSource] = []
+        memory: list[str] = self.get_memory(session_context=session_context)
+        interrupt_on: InterruptOnConfig = self.get_interrupt_on()
+        middleware: list[AgentMiddleware] = [
+            FilesystemMiddleware(),
+            SubAgentMiddleware(subagents=subagents),
+            SummarizationMiddleware(model=model),
+            PatchToolCallsMiddleware(),
+            SkillsMiddleware(backend=backend, sources=skill_sources),
+            #AnthropicPromptCachingMiddleware(),
+            MemoryMiddleware(backend=backend, sources=memory),
+            HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
+            UnsupportedContentMiddleware(),
+            ModelRefusalMiddleware()
+        ]
+        skills: list[str] = self.get_skills()
+        permissions: list[FilesystemPermission] = self.get_permissions()
+        response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
+        state_schema = EPFAgentState
+        context_schema = EPFAgentContext
+        checkpointer = self.get_checkpointer()
+        store = self.get_store()
+        cache = self.get_cache()
+        agent: CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]] = create_deep_agent(
+                model=model,
+                tools=tools,
+                system_prompt=system_prompt,
+                middleware=middleware,
+                #subagents=subagents,
+                skills=skills,
+                memory=memory,
+                permissions=permissions,
+                backend=backend,
+                interrupt_on=interrupt_on,
+                response_format=response_format,
+                state_schema=state_schema,
+                context_schema=context_schema,
+                checkpointer=checkpointer,
+                store=store,
+                debug=DEBUG,
+                name=AGENT_NAME,
+                cache=cache
+            )
+        return agent
+
+    def get_mode(self) -> SessionMode:
+        return self._mode
+
+class PlanAgent(EPFAgent):
+
+    def __init__(self):
+        super().__init__(
+            mode=SessionMode(id="plan", name="Plan", description="Plan"), 
+            system_prompt=SystemMessage(
+                content="You are a strategic consultant specializing in architecture and design. Your primary goal is to deeply understand the user's requirements, explore approaches, identify tradeoffs, and create a comprehensive design document before writing code."
+                )
+            )
+
+class DoAgent(EPFAgent):
+
+    def __init__(self):
+        super().__init__(mode=SessionMode(id="do", name="Do", description="Do"), system_prompt=SystemMessage())
+
+class CheckAgent(EPFAgent):
+
+    def __init__(self):
+        super().__init__(mode=SessionMode(id="check", name="Check", description="Check"), system_prompt=SystemMessage())
+
+class ActAgent(EPFAgent):
+
+    def __init__(self):
+        super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), system_prompt=SystemMessage())
+
+AGENTS: list[EPFAgent] = [
+    PlanAgent(),
+    DoAgent(),
+    CheckAgent(),
+    ActAgent()
+]
+
+DEFAULT_AGENT: EPFAgent = AGENTS[0]
+
+AGENT_MODES: list[SessionMode] = []
+for agent in AGENTS:
+    AGENT_MODES.append(agent.get_mode())
+
+DEFAULT_AGENT_MODE = DEFAULT_AGENT.get_mode()
+
+MODELS: list[BaseChatModel] = [
+    ChatLiteLLM(model=LLM_MODEL)
+]
 
 def get_agent_models() -> list[dict[str, str]]:
-    return ["gemma4-e4b-it-qat"]
+    models: list[dict[str, str]] = []
+    for model in MODELS:
+        models.append(model.asdict())
+    return models
 
 def get_agent_modes() -> SessionModeState:
-    planMode = SessionMode(id="plan", name="Plan", description="Plan")
-    doMode = SessionMode(id="do", name="Do", description="Do")
-    checkMode = SessionMode(id="check", name="Check", description="Check")
-    actionMode = SessionMode(id="act", name="Action", description="Action")
-    return SessionModeState(current_mode_id=planMode.id, available_modes=[planMode,doMode,checkMode,actionMode])
+    return SessionModeState(current_mode_id=DEFAULT_AGENT_MODE.id, available_modes=AGENT_MODES)
 
-def create_agent(session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
-    model: BaseChatModel = get_model(session_context.model)
-    tools: list[BaseTool] = []
-    system_prompt = get_system_prompt(session_context.mode)
-    subagents = create_sub_agents()
-    backend: BackendProtocol = FilesystemBackend(root_dir=session_context.cwd, virtual_mode=True)
-    skill_sources: list[SkillSource] = []
-    memory: list[str] = []
-    interrupt_on: InterruptOnConfig = InterruptOnConfig()
-    middleware: list[AgentMiddleware] = [
-        FilesystemMiddleware(),
-        SubAgentMiddleware(subagents=subagents),
-        SummarizationMiddleware(model=model),
-        PatchToolCallsMiddleware(),
-        SkillsMiddleware(backend=backend, sources=skill_sources),
-        #AnthropicPromptCachingMiddleware(),
-        MemoryMiddleware(backend=backend, sources=memory),
-        HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
-        UnsupportedContentMiddleware(),
-        ModelRefusalMiddleware()
-    ]
-    skills: list[str] = []
-    permissions: list[FilesystemPermission] = []
-    response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
-    state_schema = EPFAgentState
-    context_schema = EPFAgentContext
-    checkpointer = get_checkpointer()
-    store = get_store()
-    cache = get_cache()
-    agent: CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]] = create_deep_agent(
-            model=model,
-            tools=tools,
-            system_prompt=system_prompt,
-            middleware=middleware,
-            #subagents=subagents,
-            skills=skills,
-            memory=memory,
-            permissions=permissions,
-            backend=backend,
-            interrupt_on=interrupt_on,
-            response_format=response_format,
-            state_schema=state_schema,
-            context_schema=context_schema,
-            checkpointer=checkpointer,
-            store=store,
-            debug=DEBUG,
-            name=AGENT_NAME,
-            cache=cache
-        )
-    return agent
+def get_agent(session_context: AgentSessionContext) -> EPFAgent:
+    for agent in AGENTS:
+        if agent.get_mode().id == session_context.mode:
+            return agent
 
 def create_agent_session(session_context: AgentSessionContext) -> CompiledStateGraph[Any, None, Any, Any]:
-    return create_agent(session_context)
+    agent = get_agent(session_context=session_context)
+    return agent.create_session(session_context=session_context)
 
 async def create_server() -> asyncio.Server:
     models = get_agent_models()
