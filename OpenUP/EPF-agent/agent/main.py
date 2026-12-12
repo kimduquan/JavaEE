@@ -180,11 +180,25 @@ class ActAgent(EPFAgent):
     def __init__(self):
         super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), system_prompt=SystemMessage())
 
+class AutopilotAgent(EPFAgent):
+    """
+    Agent designed to automatically transition between PDAC stages 
+    based on the current state, eliminating the need for manual mode selection.
+    """
+    def __init__(self):
+        super().__init__(
+            mode=SessionMode(id="autopilot", name="Autopilot", description="Autopilot"),
+            system_prompt=SystemMessage(
+                content="You are the system orchestrator. Your sole purpose is to observe the current state of the project (Plan, Do, Check, Act) and autonomously switch the system to the next logical stage in the PDAC lifecycle to progress the work. You do not perform the work yourself. Determine the next mode based on the expected PDAC cycle: Plan -> Do -> Check -> Act -> Plan."
+            )
+        )
+
 AGENTS: list[EPFAgent] = [
     PlanAgent(),
     DoAgent(),
     CheckAgent(),
-    ActAgent()
+    ActAgent(),
+    AutopilotAgent()
 ]
 
 DEFAULT_AGENT: EPFAgent = AGENTS[0]
