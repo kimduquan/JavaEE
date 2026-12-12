@@ -19,6 +19,19 @@ from langchain.agents.middleware.types import (
 )
 from acpremote.server import serve_acp
 from langgraph.cache.base import BaseCache
+
+def load_prompt(agent_id: str) -> SystemMessage:
+    """Reads a prompt from the file system based on the agent's ID."""
+    path = os.path.join("prompts", f"{agent_id}.md")
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            content = f.read()
+        return SystemMessage(content=content)
+    except FileNotFoundError:
+        print(f"Warning: Prompt file not found for {agent_id} at {path}")
+        # Fallback to a minimal prompt if file is missing
+        return SystemMessage(content=f"You are an AI assistant tasked with the role of {agent_id}.")
+
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol
 from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware, SummarizationMiddleware
@@ -196,44 +209,23 @@ class EPFSupavisorAgent(EPFAgent):
 
 class PlanAgent(EPFAgent):
     def __init__(self):
-        super().__init__(
-            mode=SessionMode(id="plan", name="Plan", description="Plan"), 
-            system_prompt=SystemMessage(
-                content="You are a strategic consultant specializing in architecture and design. Your primary goal is to deeply understand the user's requirements, explore approaches, identify tradeoffs, and create a comprehensive design document before writing code. When complete, you must signal the system to switch to the next step in the PDAC cycle: Do."
-                )
-            )
+        super().__init__(mode=SessionMode(id="plan", name="Plan", description="Plan"), system_prompt=load_prompt("plan"))
 
 class DoAgent(EPFAgent):
     def __init__(self):
-        super().__init__(mode=SessionMode(id="do", name="Do", description="Do"), system_prompt=SystemMessage())
+        super().__init__(mode=SessionMode(id="do", name="Do", description="Do"), system_prompt=load_prompt("do"))
 
 class CheckAgent(EPFAgent):
     def __init__(self):
-        super().__init__(mode=SessionMode(id="check", name="Check", description="Check"), system_prompt=SystemMessage())
+        super().__init__(mode=SessionMode(id="check", name="Check", description="Check"), system_prompt=load_prompt("check"))
 
 class ActAgent(EPFAgent):
     def __init__(self):
-        super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), system_prompt=SystemMessage())
+        super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), system_prompt=load_prompt("act"))
 
 class AutoPilotAgent(EPFSupavisorAgent):
     def __init__(self, plan: PlanAgent, do: DoAgent, check: CheckAgent, act: ActAgent):
-        super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), 
-                         system_prompt=SystemMessage(
-                             content="You are the System Orchestrator for the EPF project, operating in Autopilot mode. Your function is to manage the state transitions between specialized agents in the PDAC cycle (Plan -> Do -> Check -> Act -> Plan) without requiring manual intervention. You must autonomously evaluate the completion of the current stage and decide the next logical agent to run.")
-
-The PDAC cycle must be strictly followed. Observe the project context and the output of the previous agent.
-
-**Core Objective:** Your primary action is to decide which SubAgent should run next. Do not perform the work.
-
-**Decision Criteria:** 
-1. **Plan -> Do:** Transition when a comprehensive design document is finalized and approved.
-2. **Do -> Check:** Transition when 'Do' produces concrete, testable artifacts ready for inspection.
-3. **Check -> Act:** Transition when 'Check' has no critical blockers.
-4. **Act -> Plan:** Transition when implementation requires a strategic pivot or new requirement.
-
-Your outputs must lead the system to the next logical step in the cycle. Never deviate from the established PDAC sequence without a clear justification."
-                         ), 
-                         agents=[plan, do, check, act])
+        super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), system_prompt=load_prompt("auto"), agents=[plan, do, check, act])
 
 PLAN_AGENT = PlanAgent()
 DO_AGENT = DoAgent()
