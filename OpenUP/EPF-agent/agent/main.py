@@ -1,4 +1,3 @@
-from abc import abstractmethod
 import asyncio
 import os
 from typing import Any
@@ -11,6 +10,7 @@ from langchain_core.tools import BaseTool
 from langchain_core.messages import SystemMessage
 from langchain.agents.middleware.types import (
     AgentMiddleware,
+    AgentState,
     InputAgentState,
     OutputAgentState
 )
@@ -54,17 +54,22 @@ class EPFAgentResponse:
 
 class EPFAgent:
 
+    _mode: SessionMode
+    _system_prompt: SystemMessage
+    _middleware: list[AgentMiddleware[AgentState[Any], None, Any]] | None
+
     def __init__(self, mode: SessionMode, system_prompt: SystemMessage):
         self._mode = mode
         self._system_prompt = system_prompt
+        self._middleware = None
 
     def get_model(self, model: str | None) -> BaseChatModel:
         if model is None:
             model = LLM_MODEL
         return ChatLiteLLM(model=model)
 
-    def get_sub_agents(self) -> list[SubAgent]:
-        return []
+    def get_sub_agents(self) -> list[SubAgent] | None :
+        return None
 
     def get_checkpointer(self) -> Checkpointer:
         with RedisSaver.from_conn_string(REDIS_URL) as redis_saver:
@@ -101,6 +106,12 @@ class EPFAgent:
     def get_permissions(self) -> list[FilesystemPermission]:
         return []
 
+    def get_middleware(self) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
+        return self._middleware
+
+    def get_response_format(self) -> ResponseFormat[EPFAgentResponse]:
+        return AutoStrategy(schema=EPFAgentResponse)
+
     def create_session(self, session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
         model: BaseChatModel = self.get_model(session_context.model)
         tools: list[BaseTool] = self.get_tools()
@@ -110,21 +121,22 @@ class EPFAgent:
         skill_sources: list[SkillSource] = []
         memory: list[str] = self.get_memory(session_context=session_context)
         interrupt_on: InterruptOnConfig = self.get_interrupt_on()
-        middleware: list[AgentMiddleware] = [
-            FilesystemMiddleware(),
-            SubAgentMiddleware(subagents=subagents),
-            SummarizationMiddleware(model=model),
-            PatchToolCallsMiddleware(),
-            SkillsMiddleware(backend=backend, sources=skill_sources),
-            #AnthropicPromptCachingMiddleware(),
-            MemoryMiddleware(backend=backend, sources=memory),
-            HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
-            UnsupportedContentMiddleware(),
-            ModelRefusalMiddleware()
-        ]
+        if self._middleware is None:
+            self._middleware = [
+                FilesystemMiddleware(),
+                SubAgentMiddleware(subagents=subagents),
+                SummarizationMiddleware(model=model),
+                PatchToolCallsMiddleware(),
+                SkillsMiddleware(backend=backend, sources=skill_sources),
+                #AnthropicPromptCachingMiddleware(),
+                MemoryMiddleware(backend=backend, sources=memory),
+                HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
+                UnsupportedContentMiddleware(),
+                ModelRefusalMiddleware()
+            ]
         skills: list[str] = self.get_skills()
         permissions: list[FilesystemPermission] = self.get_permissions()
-        response_format: ResponseFormat[EPFAgentResponse] = AutoStrategy(schema=EPFAgentResponse)
+        response_format = self.get_response_format()
         state_schema = EPFAgentState
         context_schema = EPFAgentContext
         checkpointer = self.get_checkpointer()
@@ -134,7 +146,7 @@ class EPFAgent:
                 model=model,
                 tools=tools,
                 system_prompt=system_prompt,
-                middleware=middleware,
+                middleware=self._middleware,
                 #subagents=subagents,
                 skills=skills,
                 memory=memory,
@@ -154,6 +166,34 @@ class EPFAgent:
 
     def get_mode(self) -> SessionMode:
         return self._mode
+
+class EPFSupavisorAgent(EPFAgent):
+
+    _sub_agents: list[SubAgent]
+
+    def __init__(self, mode: SessionMode, system_prompt: SystemMessage, agents: list[EPFAgent]):
+        super().__init__(mode, system_prompt)
+        self._agents = agents
+        sub_agents: list[SubAgent] = []
+        for agent in self._agents:
+            mode = agent.get_mode()
+            subagent = SubAgent(
+                name=mode.name,
+                description=mode.description,
+                tools=agent.get_tools(),
+                model=agent.get_model(),
+                middleware=agent.get_middleware(),
+                interrupt_on=agent.get_interrupt_on(),
+                skills=agent.get_skills(),
+                permissions=agent.get_permissions(),
+                response_format=agent.get_response_format(),
+                system_prompt=agent.get_system_prompt().content
+            )
+            sub_agents.append(subagent)
+        self._sub_agents = sub_agents
+
+    def get_sub_agents(self) -> list[SubAgent] | None :
+        return self._sub_agents
 
 class PlanAgent(EPFAgent):
 
@@ -180,28 +220,26 @@ class ActAgent(EPFAgent):
     def __init__(self):
         super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), system_prompt=SystemMessage())
 
-class AutopilotAgent(EPFAgent):
-    """
-    Agent designed to automatically transition between PDAC stages 
-    based on the current state, eliminating the need for manual mode selection.
-    """
-    def __init__(self):
-        super().__init__(
-            mode=SessionMode(id="autopilot", name="Autopilot", description="Autopilot"),
-            system_prompt=SystemMessage(
-                content="You are the system orchestrator. Your sole purpose is to observe the current state of the project (Plan, Do, Check, Act) and autonomously switch the system to the next logical stage in the PDAC lifecycle to progress the work. You do not perform the work yourself. Determine the next mode based on the expected PDAC cycle: Plan -> Do -> Check -> Act -> Plan."
-            )
-        )
+class AutoPilotAgent(EPFSupavisorAgent):
+
+    def __init__(self, plan: PlanAgent, do: DoAgent, check: CheckAgent, act: ActAgent):
+        super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), system_prompt=SystemMessage(), agents=[plan, do, check, act])
+
+PLAN_AGENT = PlanAgent()
+DO_AGENT = DoAgent()
+CHECK_AGENT = CheckAgent()
+ACT_AGENT = ActAgent()
+AUTO_AGENT = AutoPilotAgent(plan=PLAN_AGENT, do=DO_AGENT, check=CHECK_AGENT, act=ACT_AGENT)
 
 AGENTS: list[EPFAgent] = [
-    PlanAgent(),
-    DoAgent(),
-    CheckAgent(),
-    ActAgent(),
-    AutopilotAgent()
+    AUTO_AGENT,
+    PLAN_AGENT,
+    DO_AGENT,
+    CHECK_AGENT,
+    ACT_AGENT
 ]
 
-DEFAULT_AGENT: EPFAgent = AGENTS[0]
+DEFAULT_AGENT = AUTO_AGENT
 
 AGENT_MODES: list[SessionMode] = []
 for agent in AGENTS:
