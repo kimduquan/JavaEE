@@ -39,7 +39,6 @@ DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
-AGENT_NAME = os.environ.get("AGENT_NAME", "EPF-agent")
 MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost/mcp")
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
@@ -66,6 +65,9 @@ class EPFAgent:
         for tool in tools:
             self._tools.append(tool)
         self._skills: List[str] = []
+        self._checkpointer: Checkpointer = None
+        self._store: BaseStore = None
+        self._cache: BaseCache = None
 
     def get_model(self, model: str | None) -> BaseChatModel:
         if model is None:
@@ -76,18 +78,24 @@ class EPFAgent:
         return None
 
     def get_checkpointer(self) -> Checkpointer:
-        with RedisSaver.from_conn_string(REDIS_URL) as redis_saver:
-            redis_saver.setup()
-            return redis_saver
+        if self._checkpointer is None:
+            with RedisSaver.from_conn_string(REDIS_URL) as redis_saver:
+                redis_saver.setup()
+                self._checkpointer = redis_saver
+        return self._checkpointer
 
     def get_store(self) -> BaseStore:
-        with RedisStore.from_conn_string(REDIS_URL) as redis_store:
-            redis_store.setup()
-            return redis_store
+        if self._store is None:
+            with RedisStore.from_conn_string(REDIS_URL) as redis_store:
+                redis_store.setup()
+                self._store = redis_store
+        return self._store
 
     def get_cache(self) -> BaseCache:
-        redis = RedisConnectionFactory.get_redis_connection(REDIS_URL)
-        return RedisCache(redis=redis)
+        if self._cache is None:
+            redis = RedisConnectionFactory.get_redis_connection(REDIS_URL)
+            self._cache = RedisCache(redis=redis)
+        return self._cache
 
     def get_system_prompt(self) -> SystemMessage:
         return self._system_prompt
@@ -128,7 +136,7 @@ class EPFAgent:
         skill_sources: list[SkillSource] = []
         memory: list[str] = self.get_memory(session_context=session_context)
         interrupt_on: InterruptOnConfig = self.get_interrupt_on()
-        
+        mode = self.get_mode()
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
             FilesystemMiddleware(),
             SubAgentMiddleware(subagents=subagents),
@@ -166,7 +174,7 @@ class EPFAgent:
                 checkpointer=checkpointer,
                 store=store,
                 debug=DEBUG,
-                name=AGENT_NAME,
+                name=mode.name,
                 cache=cache
             )
         return agent
