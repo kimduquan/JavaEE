@@ -9,5 +9,6 @@ dependencies = [
     "langchain-anthropic==1.7.13",
     "langchain-acp[deepagents]==2.14.2",
     "acpremote==2.14.2",
-    "langgraph-checkpoint-redis==0.6.0"
+    "langgraph-checkpoint-redis==0.6.0",
+    "langchain[mcp]==1.5.3"
 ]
