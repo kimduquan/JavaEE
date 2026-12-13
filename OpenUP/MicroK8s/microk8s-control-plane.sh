@@ -37,4 +37,5 @@ sudo microk8s config > ~/.kube/config
 #    ]
 #  }
 #}'
+#https://github.com/canonical/microk8s-core-addons/issues/405
 ./fix.sh
