@@ -309,12 +309,44 @@ async def list_tools(mcp: MCPAdapter) -> list[BaseTool]:
 async def read_skills(mcp: MCPAdapter) -> list[Skill]:
     skills: list[Skill] = []
     mcp_skills: list[MCPSkill] = await mcp.client.list_skills()
-    if not path.endswith("/"):
-        path = path + "/"
     for mcp_skill in mcp_skills:
         skill: Skill = mcp.client.read_skill(mcp_skill.uri)
         skills.append(skill)
     return skills
+
+class EPFAgentServer(AgentServerACP):
+    def __init__(
+            self,
+            mcp: MCPAdapter,
+            path: str,
+            modes: SessionModeState,
+            models: list[dict[str, str]],
+            load_sessions: bool,
+        ) -> None:
+        super().__init__(agent=create_agent_session, modes=modes, models=models, load_sessions=load_sessions)
+        self._mcp: MCPAdapter = mcp
+        self._path: str = path
+        if not self._path.endswith("/"):
+            self._path = self._path + "/"
+
+    async def ext_method(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        if method in {"skills/list", "skill/list"}:
+            return await self.list_skills(params=params)
+        return await super().ext_method(method, params)
+
+    async def list_skills(self, params: dict[str, Any]) -> dict[str, Any]:
+        skills = await read_skills(self._mcp)
+        return {
+                "skills": [
+                    {
+                        "name": skill.name,
+                        "description": skill.description,
+                        "path": skill.to_directory(path=(self._path + skill.name)),
+                        "scope": "user",
+                    }
+                    for skill in skills
+                ]
+            }
 
 async def create_server() -> asyncio.Server:
     tools: list[BaseTool] = await list_tools(mcp=MCP_SERVER)
@@ -327,7 +359,7 @@ async def create_server() -> asyncio.Server:
         AGENT_MODES.append(agent_mode)
     models = get_agent_models()
     modes = SessionModeState(current_mode_id=DEFAULT_AGENT.get_mode().id, available_modes=agent_modes)
-    acp_agent = AgentServerACP(agent=create_agent_session, modes=modes, models=models, load_sessions=True)
+    acp_agent = EPFAgentServer(mcp=MCP_SERVER, path="", modes=modes, models=models, load_sessions=True)
     server = await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
     return server
 
