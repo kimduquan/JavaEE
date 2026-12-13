@@ -40,6 +40,7 @@ from fastmcp.skills.models import MCPSkill
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
 LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/openai/v1")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
 MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:9197/mcp")
@@ -76,7 +77,7 @@ class EPFAgent:
         self._cache: BaseCache = None
 
     def get_model(self, model: str) -> BaseChatModel:
-        return ChatLiteLLM(model=model, api_base=LLM_API_URL)
+        return ChatLiteLLM(model=model, api_base=LLM_API_URL, api_key=LLM_API_KEY)
 
     def get_sub_agents(self) -> Optional[List[SubAgent]]:
         return None
