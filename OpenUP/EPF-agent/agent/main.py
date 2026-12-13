@@ -3,6 +3,7 @@ import os
 from typing import Any, List
 from dataclasses import dataclass
 from typing import Optional
+from fastmcp import Skill
 from langchain_core.language_models import BaseChatModel
 from langchain_litellm.chat_models.litellm import ChatLiteLLM
 from langgraph.cache.redis import RedisCache
@@ -34,6 +35,7 @@ from redisvl.redis.connection import RedisConnectionFactory
 from deepagents.backends.filesystem import FilesystemBackend
 from acp.schema import SessionMode, SessionModeState
 from langchain.mcp import MCPAdapter, as_langchain_tool
+from fastmcp.skills.models import MCPSkill
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
@@ -57,14 +59,17 @@ class EPFAgentResponse:
     """"""
 
 class EPFAgent:
-    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[BaseTool]):
+    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill]):
         self._mode = mode
         self._system_prompt = SystemMessage(content=prompt.content.text)
         self._middleware = None
         self._tools: List[BaseTool] = []
         for tool in tools:
             self._tools.append(tool)
-        self._skills: List[str] = []
+        self._mcp_skills: List[Skill] = []
+        for skill in skills:
+            self._mcp_skills.append(skill)
+        self._skills: List[str] = None
         self._checkpointer: Checkpointer = None
         self._store: BaseStore = None
         self._cache: BaseCache = None
@@ -112,7 +117,14 @@ class EPFAgent:
     def get_interrupt_on(self) -> InterruptOnConfig:
         return InterruptOnConfig()
 
-    def get_skills(self) -> List[str]:
+    def read_skills(self, path: str) -> List[str]:
+        if not path.endswith("/"):
+            path = path + "/"
+        if self._skills is None:
+            self._skills = []
+            for mcp_skill in self._mcp_skills:
+                skill_path = mcp_skill.to_directory(path=(path + mcp_skill.name), overwrite=True)
+                self._skills.append(skill_path)
         return self._skills
 
     def get_permissions(self) -> List[FilesystemPermission]:
@@ -150,7 +162,8 @@ class EPFAgent:
         #    ModelRefusalMiddleware()
         #]
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
-        skills: list[str] = self.get_skills()
+        skills_path: str = session_context.cwd + ".agents/skill"
+        skills: list[str] = self.read_skills(path=skills_path)
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
         state_schema = EPFAgentState
@@ -181,8 +194,8 @@ class EPFAgent:
         return agent
 
 class EPFSupavisorAgent(EPFAgent):
-    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[BaseTool], agents: List[EPFAgent]):
-        super().__init__(mode=mode, prompt=prompt, tools=tools)
+    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill], agents: List[EPFAgent]):
+        super().__init__(mode=mode, prompt=prompt, tools=tools, skills=skills)
         self._agents = agents
         self._sub_agents: List[SubAgent] = []
         for agent in self._agents:
@@ -205,24 +218,24 @@ class EPFSupavisorAgent(EPFAgent):
         return self._sub_agents
 
 class PlanAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
-        super().__init__(mode=SessionMode(id="plan", name="Plan", description="Plan"), prompt=prompt, tools=tools)
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill]):
+        super().__init__(mode=SessionMode(id="plan", name="Plan", description="Plan"), prompt=prompt, tools=tools, skills=skills)
 
 class DoAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
-        super().__init__(mode=SessionMode(id="do", name="Do", description="Do"), prompt=prompt, tools=tools)
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill]):
+        super().__init__(mode=SessionMode(id="do", name="Do", description="Do"), prompt=prompt, tools=tools, skills=skills)
 
 class CheckAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
-        super().__init__(mode=SessionMode(id="check", name="Check", description="Check"), prompt=prompt, tools=tools)
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill]):
+        super().__init__(mode=SessionMode(id="check", name="Check", description="Check"), prompt=prompt, tools=tools, skills=skills)
 
 class ActAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
-        super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), prompt=prompt, tools=tools)
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill]):
+        super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), prompt=prompt, tools=tools, skills=skills)
 
 class AutoPilotAgent(EPFSupavisorAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[BaseTool], plan_agent: PlanAgent, do_agent: DoAgent, check_agent: CheckAgent, act_agent: ActAgent):
-        super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), prompt=prompt, tools=tools, agents=[plan_agent, do_agent, check_agent, act_agent])
+    def __init__(self, prompt: PromptMessage, plan_agent: PlanAgent, do_agent: DoAgent, check_agent: CheckAgent, act_agent: ActAgent):
+        super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), prompt=prompt, tools=[], skills=[], agents=[plan_agent, do_agent, check_agent, act_agent])
 
 MCP_SERVER: MCPAdapter = MCPAdapter(MCP_SERVER_URL)
 
@@ -258,15 +271,15 @@ def create_agent_session(session_context: AgentSessionContext) -> CompiledStateG
     agent = get_agent(session_context=session_context)
     return agent.create_session(session_context=session_context)
 
-async def init_agents(mcp: MCPAdapter, tools: list[BaseTool]) -> List[EPFAgent]:
+async def init_agents(mcp: MCPAdapter, tools: list[BaseTool], skills: list[Skill]) -> List[EPFAgent]:
     plan_agent_prompt = await get_prompt(mcp=mcp, name="plan")
-    plan_agent = PlanAgent(prompt=plan_agent_prompt, tools=tools)
+    plan_agent = PlanAgent(prompt=plan_agent_prompt, tools=tools, skills=skills)
     do_agent_prompt = await get_prompt(mcp=mcp, name="do")
-    do_agent = DoAgent(prompt=do_agent_prompt, tools=tools)
+    do_agent = DoAgent(prompt=do_agent_prompt, tools=tools, skills=skills)
     check_agent_prompt = await get_prompt(mcp=mcp, name="check")
-    check_agent = CheckAgent(prompt=check_agent_prompt, tools=tools)
+    check_agent = CheckAgent(prompt=check_agent_prompt, tools=tools, skills=skills)
     act_agent_prompt = await get_prompt(mcp=mcp, name="act")
-    act_agent = ActAgent(prompt=act_agent_prompt, tools=tools)
+    act_agent = ActAgent(prompt=act_agent_prompt, tools=tools, skills=skills)
     auto_agent_prompt = await get_prompt(mcp=mcp, name="auto")
     auto_agent = AutoPilotAgent(prompt=auto_agent_prompt, plan_agent=plan_agent, do_agent=do_agent, check_agent=check_agent, act_agent=act_agent)
     agents: List[EPFAgent] = [
@@ -291,11 +304,22 @@ async def list_tools(mcp: MCPAdapter) -> list[BaseTool]:
     for tool in tools:
         langchain_tool: BaseTool = await as_langchain_tool(tool=tool, client=mcp.client)
         langchain_tools.append(langchain_tool)
-    return langchain_tools;
+    return langchain_tools
+
+async def read_skills(mcp: MCPAdapter) -> list[Skill]:
+    skills: list[Skill] = []
+    mcp_skills: list[MCPSkill] = await mcp.client.list_skills()
+    if not path.endswith("/"):
+        path = path + "/"
+    for mcp_skill in mcp_skills:
+        skill: Skill = mcp.client.read_skill(mcp_skill.uri)
+        skills.append(skill)
+    return skills
 
 async def create_server() -> asyncio.Server:
     tools: list[BaseTool] = await list_tools(mcp=MCP_SERVER)
-    agents = await init_agents(mcp=MCP_SERVER, tools=tools)
+    skills: list[Skill] = await read_skills(mcp=MCP_SERVER)
+    agents = await init_agents(mcp=MCP_SERVER, tools=tools, skills=skills)
     for agent in agents:
         AGENTS.append(agent)
     agent_modes = init_agent_modes(agents=agents)
