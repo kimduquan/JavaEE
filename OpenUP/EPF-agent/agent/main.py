@@ -133,22 +133,23 @@ class EPFAgent:
         system_prompt = self.get_system_prompt()
         subagents = self.get_sub_agents()
         backend: BackendProtocol = self.get_backend(session_context=session_context)
-        skill_sources: list[SkillSource] = []
+        #skill_sources: list[SkillSource] = []
         memory: list[str] = self.get_memory(session_context=session_context)
         interrupt_on: InterruptOnConfig = self.get_interrupt_on()
         mode = self.get_mode()
-        middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
-            FilesystemMiddleware(),
-            SubAgentMiddleware(subagents=subagents),
-            SummarizationMiddleware(model=model),
-            PatchToolCallsMiddleware(),
-            SkillsMiddleware(backend=backend, sources=skill_sources),
+        #middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
+        #    FilesystemMiddleware(),
+        #    SubAgentMiddleware(subagents=subagents),
+        #    SummarizationMiddleware(model=model),
+        #    PatchToolCallsMiddleware(),
+        #    SkillsMiddleware(backend=backend, sources=skill_sources),
             # AnthropicPromptCachingMiddleware(),
-            MemoryMiddleware(backend=backend, sources=memory),
-            HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
-            UnsupportedContentMiddleware(),
-            ModelRefusalMiddleware()
-        ]
+        #    MemoryMiddleware(backend=backend, sources=memory),
+        #    HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
+        #    UnsupportedContentMiddleware(),
+        #    ModelRefusalMiddleware()
+        #]
+        middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
         skills: list[str] = self.get_skills()
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
@@ -162,7 +163,7 @@ class EPFAgent:
                 tools=tools,
                 system_prompt=system_prompt,
                 middleware=middleware,
-                # subagents=subagents, # Explicitly handle sub-agents through middleware
+                subagents=subagents,
                 skills=skills,
                 memory=memory,
                 permissions=permissions,
