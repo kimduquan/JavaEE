@@ -162,7 +162,7 @@ class EPFAgent:
         #    ModelRefusalMiddleware()
         #]
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
-        skills_path: str = session_context.cwd + ".agents/skill"
+        skills_path: str = session_context.cwd + ".agents/skills"
         skills: list[str] = self.read_skills(path=skills_path)
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
