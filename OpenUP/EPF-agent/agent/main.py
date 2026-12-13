@@ -33,7 +33,7 @@ from mcp_types import PromptMessage, Tool
 from redisvl.redis.connection import RedisConnectionFactory
 from deepagents.backends.filesystem import FilesystemBackend
 from acp.schema import SessionMode, SessionModeState
-from langchain.mcp import MCPAdapter
+from langchain.mcp import MCPAdapter, as_langchain_tool
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
@@ -57,7 +57,7 @@ class EPFAgentResponse:
     """"""
 
 class EPFAgent:
-    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[Tool]):
+    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[BaseTool]):
         self._mode = mode
         self._system_prompt = SystemMessage(content=prompt.content.text)
         self._middleware = None
@@ -181,7 +181,7 @@ class EPFAgent:
         return agent
 
 class EPFSupavisorAgent(EPFAgent):
-    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[Tool], agents: List[EPFAgent]):
+    def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[BaseTool], agents: List[EPFAgent]):
         super().__init__(mode=mode, prompt=prompt, tools=tools)
         self._agents = agents
         self._sub_agents: List[SubAgent] = []
@@ -205,23 +205,23 @@ class EPFSupavisorAgent(EPFAgent):
         return self._sub_agents
 
 class PlanAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[Tool]):
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
         super().__init__(mode=SessionMode(id="plan", name="Plan", description="Plan"), prompt=prompt, tools=tools)
 
 class DoAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[Tool]):
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
         super().__init__(mode=SessionMode(id="do", name="Do", description="Do"), prompt=prompt, tools=tools)
 
 class CheckAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[Tool]):
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
         super().__init__(mode=SessionMode(id="check", name="Check", description="Check"), prompt=prompt, tools=tools)
 
 class ActAgent(EPFAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[Tool]):
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool]):
         super().__init__(mode=SessionMode(id="act", name="Action", description="Action"), prompt=prompt, tools=tools)
 
 class AutoPilotAgent(EPFSupavisorAgent):
-    def __init__(self, prompt: PromptMessage, tools: list[Tool], plan_agent: PlanAgent, do_agent: DoAgent, check_agent: CheckAgent, act_agent: ActAgent):
+    def __init__(self, prompt: PromptMessage, tools: list[BaseTool], plan_agent: PlanAgent, do_agent: DoAgent, check_agent: CheckAgent, act_agent: ActAgent):
         super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), prompt=prompt, tools=tools, agents=[plan_agent, do_agent, check_agent, act_agent])
 
 MCP_SERVER: MCPAdapter = MCPAdapter(MCP_SERVER_URL)
@@ -250,24 +250,24 @@ def get_agent(session_context: AgentSessionContext) -> EPFAgent:
             return agent
     raise ValueError(f"Agent mode {session_context.mode} not found.")
 
-async def get_prompt(name: str) -> PromptMessage:
-    prompt_result = await MCP_SERVER.client.get_prompt(name=name)
+async def get_prompt(mcp: MCPAdapter, name: str) -> PromptMessage:
+    prompt_result = await mcp.client.get_prompt(name=name)
     return prompt_result.messages[-1]
 
 def create_agent_session(session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
     agent = get_agent(session_context=session_context)
     return agent.create_session(session_context=session_context)
 
-async def init_agents(tools: list[Tool]) -> List[EPFAgent]:
-    plan_agent_prompt = await get_prompt(name="plan")
+async def init_agents(mcp: MCPAdapter, tools: list[BaseTool]) -> List[EPFAgent]:
+    plan_agent_prompt = await get_prompt(mcp=mcp, name="plan")
     plan_agent = PlanAgent(prompt=plan_agent_prompt, tools=tools)
-    do_agent_prompt = await get_prompt(name="do")
+    do_agent_prompt = await get_prompt(mcp=mcp, name="do")
     do_agent = DoAgent(prompt=do_agent_prompt, tools=tools)
-    check_agent_prompt = await get_prompt(name="check")
+    check_agent_prompt = await get_prompt(mcp=mcp, name="check")
     check_agent = CheckAgent(prompt=check_agent_prompt, tools=tools)
-    act_agent_prompt = await get_prompt(name="act")
+    act_agent_prompt = await get_prompt(mcp=mcp, name="act")
     act_agent = ActAgent(prompt=act_agent_prompt, tools=tools)
-    auto_agent_prompt = await get_prompt(name="auto")
+    auto_agent_prompt = await get_prompt(mcp=mcp, name="auto")
     auto_agent = AutoPilotAgent(prompt=auto_agent_prompt, plan_agent=plan_agent, do_agent=do_agent, check_agent=check_agent, act_agent=act_agent)
     agents: List[EPFAgent] = [
         auto_agent,
@@ -285,9 +285,17 @@ def init_agent_modes(agents: List[EPFAgent]) -> List[SessionMode]:
         modes.append(agent.get_mode())
     return modes
 
+async def list_tools(mcp: MCPAdapter) -> list[BaseTool]:
+    tools = await mcp.client.list_tools()
+    langchain_tools: list[BaseTool] = []
+    for tool in tools:
+        langchain_tool: BaseTool = await as_langchain_tool(tool=tool, client=mcp.client)
+        langchain_tools.append(langchain_tool)
+    return langchain_tools;
+
 async def create_server() -> asyncio.Server:
-    tools = await MCP_SERVER.client.list_tools()
-    agents = await init_agents(tools=tools)
+    tools: list[BaseTool] = await list_tools(mcp=MCP_SERVER)
+    agents = await init_agents(mcp=MCP_SERVER, tools=tools)
     for agent in agents:
         AGENTS.append(agent)
     agent_modes = init_agent_modes(agents=agents)
