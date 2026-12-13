@@ -39,13 +39,14 @@ from fastmcp.skills.models import MCPSkill
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
+LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/openai/v1")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
-MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost/mcp")
+MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:9197/mcp")
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
 REDIS_DATABASE = os.environ.get("REDIS_DATABASE", "0")
-REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "123456")
+REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
 REDIS_URL = "redis://" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
 
 class EPFAgentState(DeepAgentState):
@@ -74,10 +75,8 @@ class EPFAgent:
         self._store: BaseStore = None
         self._cache: BaseCache = None
 
-    def get_model(self, model: str | None) -> BaseChatModel:
-        if model is None:
-            model = LLM_MODEL
-        return ChatLiteLLM(model=model)
+    def get_model(self, model: str) -> BaseChatModel:
+        return ChatLiteLLM(model=model, api_base=LLM_API_URL)
 
     def get_sub_agents(self) -> Optional[List[SubAgent]]:
         return None
@@ -204,7 +203,7 @@ class EPFSupavisorAgent(EPFAgent):
                 name=mode_data.name,
                 description=mode_data.description,
                 tools=agent.get_tools(),
-                model=agent.get_model(),
+                model=agent.get_model(LLM_MODEL),
                 middleware=agent.get_middleware(),
                 interrupt_on=agent.get_interrupt_on(),
                 skills=agent.get_skills(),
