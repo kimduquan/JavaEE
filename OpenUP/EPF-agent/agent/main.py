@@ -43,12 +43,12 @@ LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/ope
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
-MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:9197/mcp")
+MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp-192-168-1-220.nip.io/mcp")
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
 REDIS_DATABASE = os.environ.get("REDIS_DATABASE", "0")
 REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
-REDIS_URL = "redis://" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
+REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
 
 class EPFAgentState(DeepAgentState):
     """"""
@@ -84,21 +84,21 @@ class EPFAgent:
 
     def get_checkpointer(self) -> Checkpointer:
         if self._checkpointer is None:
-            with RedisSaver.from_conn_string(REDIS_URL) as redis_saver:
+            with RedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
                 redis_saver.setup()
                 self._checkpointer = redis_saver
         return self._checkpointer
 
     def get_store(self) -> BaseStore:
         if self._store is None:
-            with RedisStore.from_conn_string(REDIS_URL) as redis_store:
+            with RedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
                 redis_store.setup()
                 self._store = redis_store
         return self._store
 
     def get_cache(self) -> BaseCache:
         if self._cache is None:
-            redis = RedisConnectionFactory.get_redis_connection(REDIS_URL)
+            redis = RedisConnectionFactory.get_redis_connection(REDIS_CONNECTION_STRING)
             self._cache = RedisCache(redis=redis)
         return self._cache
 
