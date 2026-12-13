@@ -37,3 +37,4 @@ sudo microk8s config > ~/.kube/config
 #    ]
 #  }
 #}'
+./fix.sh
