@@ -1,2 +1,6 @@
 . ../env.sh ../
-docker build -t epf/epf-agent:1.0.0 .
+IMAGE="epf/epf-agent:1.0.0"
+docker build -t "$IMAGE" .
+docker tag "$IMAGE" "$EPF_CLUSTER_IMAGE_REGISTRY/$IMAGE"
+docker push "$EPF_CLUSTER_IMAGE_REGISTRY/$IMAGE"
+mvn clean package -U
