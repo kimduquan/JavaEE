@@ -14,6 +14,58 @@ public interface Naming {
 	/**
 	 * 
 	 */
+	String AGENT = "agent";
+	
+	/**
+	 * 
+	 */
+	interface Agent {
+		
+		/**
+		 * 
+		 */
+		String PLAN = "plan";
+		
+		/**
+		 * 
+		 */
+		String DO = "do";
+		
+		/**
+		 * 
+		 */
+		String CHECK = "check";
+		
+		/**
+		 * 
+		 */
+		String ACT = "act";
+		
+		/**
+		 * 
+		 */
+		String AUTO = "auto";
+		
+		/**
+		 * 
+		 */
+		interface Prompt {
+			
+			/**
+			 * 
+			 */
+			String PROMPT_DIR = "prompts";
+			
+			/**
+			 * 
+			 */
+			String PROMPT_EXT = ".md";
+		}
+	}
+	
+	/**
+	 * 
+	 */
 	String BATCH = "batch";
 	
 	/**
