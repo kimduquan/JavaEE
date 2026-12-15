@@ -14,7 +14,6 @@ import epf.mcp.gateway.schema.ToolDescriptions;
 import epf.mcp.gateway.schema.WriteResult;
 import epf.naming.Naming;
 import epf.persistence.schema.EntityType;
-import io.quarkiverse.mcp.server.McpServer;
 import io.quarkiverse.mcp.server.Prompt;
 import io.quarkiverse.mcp.server.PromptArg;
 import io.quarkiverse.mcp.server.PromptMessage;
@@ -35,7 +34,6 @@ public class Gateway {
 	@RestClient
 	transient SchemaClient schemaClient;
 	
-	@McpServer(Naming.GATEWAY)
 	@Tool(name = "list_files", description = ToolDescriptions.LIST_FILES_TOOL_DESCRIPTION, structuredContent = true)
 	@RunOnVirtualThread
 	ListResult listFiles(
@@ -46,7 +44,6 @@ public class Gateway {
 		return result;
 	}
 	
-	@McpServer(Naming.GATEWAY)
 	@Tool(name = "read_file", description = ToolDescriptions.READ_FILE_TOOL_DESCRIPTION, structuredContent = true)
 	@RunOnVirtualThread
 	ReadResult readFile(
@@ -61,7 +58,6 @@ public class Gateway {
 		return result;
 	}
 	
-	@McpServer(Naming.GATEWAY)
 	@Tool(name = "write_file", description = ToolDescriptions.WRITE_FILE_TOOL_DESCRIPTION, structuredContent = true)
 	@RunOnVirtualThread
 	WriteResult writeFile(
@@ -74,7 +70,6 @@ public class Gateway {
 		return result;
 	}
 	
-	@McpServer(Naming.GATEWAY)
 	@Tool(name = "edit_file", description = ToolDescriptions.EDIT_FILE_TOOL_DESCRIPTION, structuredContent = true)
 	@RunOnVirtualThread
 	EditResult editFile(
@@ -91,7 +86,6 @@ public class Gateway {
 		return result;
 	}
 	
-	@McpServer(Naming.GATEWAY)
 	@Tool(name = "find_files", description = ToolDescriptions.FIND_FILES_TOOL_DESCRIPTION, structuredContent = true)
 	@RunOnVirtualThread
 	FindResult findFiles(
@@ -104,7 +98,6 @@ public class Gateway {
 		return result;
 	}
 	
-	@McpServer(Naming.GATEWAY)
 	@Tool(name = "search_files", description = ToolDescriptions.SEARCH_FILES_TOOL_DESCRIPTION, structuredContent = true)
 	@RunOnVirtualThread
 	SearchResult searchFiles(
