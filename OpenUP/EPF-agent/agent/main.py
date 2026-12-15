@@ -53,6 +53,7 @@ REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
 REDIS_DATABASE = os.environ.get("REDIS_DATABASE", "0")
 REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
 REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
+AGENT_SKILLS_DIR = ".agents/skills"
 
 class EPFAgentState(DeepAgentState):
     """"""
@@ -83,7 +84,7 @@ class EPFAgent:
     def get_model(self, model: str) -> BaseChatModel:
         return ChatLiteLLM(model=model, api_base=LLM_API_URL, api_key=LLM_API_KEY)
 
-    def get_sub_agents(self) -> Optional[List[SubAgent]]:
+    def create_sub_agents(self, session_context: AgentSessionContext) -> Optional[List[SubAgent]]:
         return None
 
     def get_checkpointer(self) -> Checkpointer:
@@ -156,7 +157,7 @@ class EPFAgent:
         model: BaseChatModel = self.get_model(session_context.model)
         tools: list[BaseTool] = self.get_tools()
         system_prompt = self.get_system_prompt()
-        subagents = self.get_sub_agents()
+        subagents = self.create_sub_agents(session_context=session_context)
         backend: BackendProtocol = self.get_backend(session_context=session_context)
         #skill_sources: list[SkillSource] = []
         memory: list[str] = self.get_memory(session_context=session_context)
@@ -175,7 +176,7 @@ class EPFAgent:
         #    ModelRefusalMiddleware()
         #]
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
-        skills_path: str = session_context.cwd + ".agents/skills"
+        skills_path: str = session_context.cwd + AGENT_SKILLS_DIR
         skills: list[str] = self.read_skills(path=skills_path)
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
@@ -209,10 +210,14 @@ class EPFAgent:
 class EPFSupavisorAgent(EPFAgent):
     def __init__(self, mode: SessionMode, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill], agents: List[EPFAgent]):
         super().__init__(mode=mode, prompt=prompt, tools=tools, skills=skills)
-        self._agents = agents
-        self._sub_agents: List[SubAgent] = []
+        self._agents: List[EPFAgent] = agents
+
+    def create_sub_agents(self, session_context: AgentSessionContext) -> List[SubAgent]:
+        sub_agents: List[SubAgent] = []
+        skills_path: str = session_context.cwd + AGENT_SKILLS_DIR
         for agent in self._agents:
             mode_data = agent.get_mode()
+            skills = agent.read_skills(path=skills_path)
             subagent = SubAgent(
                 name=mode_data.name,
                 description=mode_data.description,
@@ -220,15 +225,13 @@ class EPFSupavisorAgent(EPFAgent):
                 model=agent.get_model(LLM_MODEL),
                 middleware=agent.get_middleware(),
                 interrupt_on=agent.get_interrupt_on(),
-                skills=agent.get_skills(),
+                skills=skills,
                 permissions=agent.get_permissions(),
                 response_format=agent.get_response_format(),
                 system_prompt=agent.get_system_prompt().content
             )
-            self._sub_agents.append(subagent)
-
-    def get_sub_agents(self) -> List[SubAgent]:
-        return self._sub_agents
+            sub_agents.append(subagent)
+        return sub_agents
 
 class PlanAgent(EPFAgent):
     def __init__(self, prompt: PromptMessage, tools: list[BaseTool], skills: list[Skill]):
@@ -250,13 +253,7 @@ class AutoPilotAgent(EPFSupavisorAgent):
     def __init__(self, prompt: PromptMessage, plan_agent: PlanAgent, do_agent: DoAgent, check_agent: CheckAgent, act_agent: ActAgent):
         super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), prompt=prompt, tools=[], skills=[], agents=[plan_agent, do_agent, check_agent, act_agent])
 
-AGENT_TOOLS: list[Tool] = []
-
 AGENTS: List[EPFAgent] = []
-
-DEFAULT_AGENT: EPFAgent = None
-
-AGENT_MODES: list[SessionMode] = []
 
 MODELS: list[BaseChatModel] = [
     ChatLiteLLM(model=LLM_MODEL)
@@ -302,7 +299,6 @@ async def init_agents(mcp: MCPAdapter, tools: list[BaseTool], skills: list[Skill
         check_agent,
         act_agent
     ]
-    DEFAULT_AGENT = auto_agent
     return agents
 
 def init_agent_modes(agents: List[EPFAgent]) -> List[SessionMode]:
@@ -372,13 +368,10 @@ async def create_server(mcp: MCPAdapter) -> asyncio.Server:
     tools: list[BaseTool] = await list_tools(mcp=mcp)
     skills: list[Skill] = await read_skills(mcp=mcp)
     agents = await init_agents(mcp=mcp, tools=tools, skills=skills)
-    for agent in agents:
-        AGENTS.append(agent)
+    default_agent_mode = agents[0].get_mode()
     agent_modes = init_agent_modes(agents=agents)
-    for agent_mode in agent_modes:
-        AGENT_MODES.append(agent_mode)
     models = get_agent_models()
-    modes = SessionModeState(current_mode_id=DEFAULT_AGENT.get_mode().id, available_modes=agent_modes)
+    modes = SessionModeState(current_mode_id=default_agent_mode.id, available_modes=agent_modes)
     acp_agent = EPFAgentServer(mcp=mcp, path="", modes=modes, models=models, load_sessions=True)
     server = await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
     return server
