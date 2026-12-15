@@ -36,6 +36,9 @@ from deepagents.backends.filesystem import FilesystemBackend
 from acp.schema import SessionMode, SessionModeState
 from langchain.mcp import MCPAdapter, as_langchain_tool
 from fastmcp.skills.models import MCPSkill
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.memory import InMemoryStore
+from langgraph.cache.memory import InMemoryCache
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
@@ -44,6 +47,7 @@ LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
 MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp-192-168-1-241.nip.io/mcp")
+REDIS_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
 REDIS_DATABASE = os.environ.get("REDIS_DATABASE", "0")
@@ -84,22 +88,31 @@ class EPFAgent:
 
     def get_checkpointer(self) -> Checkpointer:
         if self._checkpointer is None:
-            with RedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
-                redis_saver.setup()
-                self._checkpointer = redis_saver
+            if REDIS_ENABLE:
+                with RedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
+                    redis_saver.setup()
+                    self._checkpointer = redis_saver
+            else:
+                self._checkpointer = InMemorySaver()
         return self._checkpointer
 
     def get_store(self) -> BaseStore:
         if self._store is None:
-            with RedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
-                redis_store.setup()
-                self._store = redis_store
+            if REDIS_ENABLE:
+                with RedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
+                    redis_store.setup()
+                    self._store = redis_store
+            else:
+                self._store = InMemoryStore()
         return self._store
 
     def get_cache(self) -> BaseCache:
         if self._cache is None:
-            redis = RedisConnectionFactory.get_redis_connection(REDIS_CONNECTION_STRING)
-            self._cache = RedisCache(redis=redis)
+            if REDIS_ENABLE:
+                redis = RedisConnectionFactory.get_redis_connection(REDIS_CONNECTION_STRING)
+                self._cache = RedisCache(redis=redis)
+            else:
+                self._cache = InMemoryCache()
         return self._cache
 
     def get_system_prompt(self) -> SystemMessage:
