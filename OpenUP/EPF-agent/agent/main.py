@@ -46,7 +46,7 @@ LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/ope
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
-MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp-192-168-1-241.nip.io/mcp")
+MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp-192-168-1-241.nip.io/agent/mcp")
 REDIS_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
@@ -250,8 +250,6 @@ class AutoPilotAgent(EPFSupavisorAgent):
     def __init__(self, prompt: PromptMessage, plan_agent: PlanAgent, do_agent: DoAgent, check_agent: CheckAgent, act_agent: ActAgent):
         super().__init__(mode=SessionMode(id="auto", name="Autopilot", description="Autopilot"), prompt=prompt, tools=[], skills=[], agents=[plan_agent, do_agent, check_agent, act_agent])
 
-MCP_SERVER: MCPAdapter = MCPAdapter(MCP_SERVER_URL)
-
 AGENT_TOOLS: list[Tool] = []
 
 AGENTS: List[EPFAgent] = []
@@ -263,6 +261,8 @@ AGENT_MODES: list[SessionMode] = []
 MODELS: list[BaseChatModel] = [
     ChatLiteLLM(model=LLM_MODEL)
 ]
+
+SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 
 def get_agent_models() -> list[dict[str, str]]:
     models: list[dict[str, str]] = []
@@ -319,12 +319,19 @@ async def list_tools(mcp: MCPAdapter) -> list[BaseTool]:
         langchain_tools.append(langchain_tool)
     return langchain_tools
 
+def has_extension(mcp: MCPAdapter, extension: str) -> bool:
+    extensions = mcp.client.server_capabilities.extensions
+    if extensions and extension in extensions:
+        return True
+    return False
+
 async def read_skills(mcp: MCPAdapter) -> list[Skill]:
     skills: list[Skill] = []
-    mcp_skills: list[MCPSkill] = await mcp.client.list_skills()
-    for mcp_skill in mcp_skills:
-        skill: Skill = mcp.client.read_skill(mcp_skill.uri)
-        skills.append(skill)
+    if has_extension(mcp=mcp, extension=SKILLS_EXTENSION):
+        mcp_skills: list[MCPSkill] = await mcp.client.list_skills()
+        for mcp_skill in mcp_skills:
+            skill: Skill = mcp.client.read_skill(mcp_skill.uri)
+            skills.append(skill)
     return skills
 
 class EPFAgentServer(AgentServerACP):
@@ -361,10 +368,10 @@ class EPFAgentServer(AgentServerACP):
                 ]
             }
 
-async def create_server() -> asyncio.Server:
-    tools: list[BaseTool] = await list_tools(mcp=MCP_SERVER)
-    skills: list[Skill] = await read_skills(mcp=MCP_SERVER)
-    agents = await init_agents(mcp=MCP_SERVER, tools=tools, skills=skills)
+async def create_server(mcp: MCPAdapter) -> asyncio.Server:
+    tools: list[BaseTool] = await list_tools(mcp=mcp)
+    skills: list[Skill] = await read_skills(mcp=mcp)
+    agents = await init_agents(mcp=mcp, tools=tools, skills=skills)
     for agent in agents:
         AGENTS.append(agent)
     agent_modes = init_agent_modes(agents=agents)
@@ -372,13 +379,14 @@ async def create_server() -> asyncio.Server:
         AGENT_MODES.append(agent_mode)
     models = get_agent_models()
     modes = SessionModeState(current_mode_id=DEFAULT_AGENT.get_mode().id, available_modes=agent_modes)
-    acp_agent = EPFAgentServer(mcp=MCP_SERVER, path="", modes=modes, models=models, load_sessions=True)
+    acp_agent = EPFAgentServer(mcp=mcp, path="", modes=modes, models=models, load_sessions=True)
     server = await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
     return server
 
 async def main() -> None:
-    server = await create_server()
-    await server.serve_forever()
+    async with MCPAdapter(MCP_SERVER_URL) as mcp:
+        server = await create_server(mcp=mcp)
+        await server.serve_forever()
 
 if __name__ == "__main__":
     asyncio.run(main())
