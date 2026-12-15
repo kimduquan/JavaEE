@@ -2,7 +2,7 @@
 SUPAVISOR_IMAGE="supabase/supavisor:2.10.2"
 ../registry.sh ghcr.io "$SUPAVISOR_IMAGE"
 ../secret.sh supavisor
-mvn clean install -U
+mvn clean install -U "-Dquarkus.container-image.registry=$EPF_CLUSTER_IMAGE_REGISTRY"
 $kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG delete hpa supavisor
 POSTGRES_PASSWORD=$($kubectl --kubeconfig=$EPF_MANAGEMENT_KUBE_CONFIG get secret postgresql -o jsonpath='{.data.postgres-password}' | base64 --decode)
 #kubectl apply -f tls.yml
