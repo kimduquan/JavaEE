@@ -49,6 +49,16 @@ public interface Naming {
 		/**
 		 * 
 		 */
+		String SUPERVISOR = "supervisor";
+		
+		/**
+		 * 
+		 */
+		String TYPE = "type";
+		
+		/**
+		 * 
+		 */
 		interface Prompt {
 			
 			/**
