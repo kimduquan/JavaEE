@@ -37,6 +37,6 @@ cd Kafka
 ./kafka.sh
 cd ../
 
-cd ScyllaDB
-./scylladb.sh
-cd ../
+#cd ScyllaDB
+#./scylladb.sh
+#cd ../
