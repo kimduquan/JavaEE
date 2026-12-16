@@ -267,7 +267,7 @@ def create_agent_session(session_context: AgentSessionContext) -> CompiledStateG
 def get_agent_tools(agent_name: str, tools: list[BaseTool]) -> list[BaseTool]:
     agent_tools: list[BaseTool] = []
     for tool in tools:
-        agent = tool.metadata.get(key=AGENT, default="")
+        agent = tool.metadata.get(AGENT, "")
         if agent == "" or agent == agent_name:
             agent_tools.append(tool)
     return agent_tools
@@ -368,12 +368,12 @@ async def create_server(mcp: MCPAdapter) -> asyncio.Server:
     prompts: list[Prompt] = await mcp.client.list_prompts()
     supervisor_prompt: Prompt = None
     for prompt in prompts:
-        type: str = prompt.meta.get(key=AGENT_TYPE, default="")
+        type: str = prompt.meta.get(AGENT_TYPE, "")
         if type == SUPERVISOR_AGENT:
             supervisor_prompt = prompt
     agent_prompts: list[Prompt] = []
     for prompt in prompts:
-        supervisor = prompt.meta.get(key=SUPERVISOR_AGENT, default="")
+        supervisor = prompt.meta.get(SUPERVISOR_AGENT, "")
         if(supervisor == supervisor_prompt.name):
             agent_prompts.append(prompt)
     agents = await create_agents(mcp=mcp, supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts, tools=tools, skills=skills)
