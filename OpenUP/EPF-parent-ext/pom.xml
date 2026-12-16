@@ -197,7 +197,7 @@
 		<dependency>
 		    <groupId>org.eclipse.jnosql.mapping</groupId>
 		    <artifactId>jnosql-mapping-reflection</artifactId>
-		    <version>2.0.0-M1</version>
+		    <version>1.2.0</version>
 		</dependency>
 		<!-- https://mvnrepository.com/artifact/io.quarkus/quarkus-smallrye-opentracing -->
 		<dependency>
