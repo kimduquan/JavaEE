@@ -13,11 +13,10 @@ ROOT_URL="http://$GIT_MNGT_HOST"
 REDIS_PASSWORD=$($kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG get secret redis-auth -o jsonpath='{.data.password}' | base64 --decode)
 REDIS_CONNECTION="redis://:${REDIS_PASSWORD}@redis-master.default.svc.clusterset.local:6379/${REDIS_DATABASE}"
 CACHE_HOST="redis://:${REDIS_PASSWORD}@redis-master.default.svc.clusterset.local:6379/${REDIS_DATABASE}?pool_size=100&idle_timeout=180s"
-CREATE="false"
-if [ "$MODE" = "init" ]; then
 CREATE="true"
-else
+if [ "$MODE" = "restore" ]; then
 ./volume-snapshot.sh
+CREATE="false"
 fi
 $helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG repo add gitea-charts https://dl.gitea.com/charts/
 $helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install gitea gitea-charts/gitea --version 12.7.0 --wait --timeout 15m -f values.yaml \
