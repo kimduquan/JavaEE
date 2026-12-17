@@ -1,4 +1,5 @@
 . ../env.sh ../
+MODE="$1"
 ../secret.sh gitea-smtp $NAMESPACE
 ../secret.sh gitea-secret $NAMESPACE
 ../secret.sh gitea-admin-secret $NAMESPACE
@@ -12,9 +13,14 @@ ROOT_URL="http://$GIT_MNGT_HOST"
 REDIS_PASSWORD=$($kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG get secret redis-auth -o jsonpath='{.data.password}' | base64 --decode)
 REDIS_CONNECTION="redis://:${REDIS_PASSWORD}@redis-master.default.svc.clusterset.local:6379/${REDIS_DATABASE}"
 CACHE_HOST="redis://:${REDIS_PASSWORD}@redis-master.default.svc.clusterset.local:6379/${REDIS_DATABASE}?pool_size=100&idle_timeout=180s"
+CREATE="false"
+if [ "$MODE" = "init" ]
+CREATE="true"
+else
 ./volume-snapshot.sh
+fi
 $helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG repo add gitea-charts https://dl.gitea.com/charts/
-$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install gitea gitea-charts/gitea --version 12.7.0 --wait --atomic -f values.yaml \
+$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install gitea gitea-charts/gitea --version 12.7.0 --wait -f values.yaml \
 	--set "global.imageRegistry=$EPF_CLUSTER_IMAGE_REGISTRY" \
 	--set "image.repository=gitea/gitea" \
 	--set "global.storageClass=cephfs" \
@@ -22,4 +28,5 @@ $helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install gitea gitea-charts
 	--set "gitea.config.session.PROVIDER_CONFIG=$REDIS_CONNECTION" \
 	--set "gitea.config.cache.HOST=$CACHE_HOST" \
 	--set "gitea.config.queue.CONN_STR=$REDIS_CONNECTION" \
-	--set "ingress.hosts[0].host=$GIT_MNGT_HOST"
+	--set "ingress.hosts[0].host=$GIT_MNGT_HOST" \
+	--set "persistence.create=$CREATE"
