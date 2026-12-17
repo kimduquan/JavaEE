@@ -14,7 +14,7 @@ REDIS_PASSWORD=$($kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG get secret redis
 REDIS_CONNECTION="redis://:${REDIS_PASSWORD}@redis-master.default.svc.clusterset.local:6379/${REDIS_DATABASE}"
 CACHE_HOST="redis://:${REDIS_PASSWORD}@redis-master.default.svc.clusterset.local:6379/${REDIS_DATABASE}?pool_size=100&idle_timeout=180s"
 CREATE="false"
-if [ "$MODE" = "init" ]
+if [ "$MODE" = "init" ]; then
 CREATE="true"
 else
 ./volume-snapshot.sh
