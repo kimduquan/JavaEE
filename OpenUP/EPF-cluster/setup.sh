@@ -10,14 +10,9 @@ cd KubeElasti
 ./elasti.sh
 cd ../
 
-CUR_KUBECONFIG=$KUBECONFIG
-export KUBECONFIG=$EPF_CLUSTER_KUBE_CONFIG
-
 cd metrics-server
-./metrics-server.sh
+./metrics-server.sh "$EPF_CLUSTER_KUBE_CONFIG"
 cd ../
-
-export KUBECONFIG=$CUR_KUBECONFIG
 
 cd Prometheus
 ./prometheus.sh
@@ -27,9 +22,9 @@ cd Jaeger
 ./jaeger.sh
 cd ../
 
-cd WildFly
-./wildfly.sh
-cd ../
+#cd WildFly
+#./wildfly.sh
+#cd ../
 
 cd RustFS
 ./rustfs.sh
