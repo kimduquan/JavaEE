@@ -10,7 +10,7 @@ if [ -z "$MODE" ]; then
 else
 VALUES="$VALUES -f values-$MODE.yaml"
 fi
-$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install nginx oci://registry-1.docker.io/bitnamicharts/nginx --version 25.2.14 $VALUES --wait \
+$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install nginx oci://registry-1.docker.io/bitnamicharts/nginx --version 25.2.14 $VALUES --wait --timeout 10m \
 	--set "global.imageRegistry=$EPF_CLUSTER_IMAGE_REGISTRY" \
 	--set "global.security.allowInsecureImages=true" \
 	--set "ingress.hostname=$PRODUCTION_DOMAIN" \
