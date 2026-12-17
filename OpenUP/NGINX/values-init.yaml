@@ -1,0 +1,10 @@
+cloneStaticSiteFromGit:
+  gitClone:
+    command:
+      - /bin/bash
+      - -ec
+      - |
+        [[ -f "/opt/bitnami/scripts/git/entrypoint.sh" ]] && source "/opt/bitnami/scripts/git/entrypoint.sh"
+        ssh-keyscan gitea-ssh >> /.ssh/known_hosts && rm -rf /app/* && git clone "git@gitea-ssh:gitea_admin/web.git" --branch "main" /app/web
+        [[ "$?" -eq 0 ]] && cd /app/web && git config user.name "gitea_admin" && git submodule add --force "git@gitea-ssh:gitea_admin/prod.git" prod && git submodule add --force "git@gitea-ssh:gitea_admin/stage.git" stage  && git submodule add --force "git@gitea-ssh:gitea_admin/dev.git" dev
+        [[ "$?" -eq 0 ]] && git -c user.name="gitea_admin" -c user.email="gitea@local.domain" commit -m "#" && git push

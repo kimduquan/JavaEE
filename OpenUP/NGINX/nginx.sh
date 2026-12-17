@@ -1,9 +1,16 @@
 . ../env.sh ../
+MODE="$1"
 ../registry.sh docker.io "bitnamilegacy/nginx:1.29.1-debian-12-r0"
 ../registry.sh docker.io "bitnamilegacy/git:2.51.0-debian-12-r0"
 ../registry.sh docker.io "bitnamilegacy/nginx-exporter:1.4.2-debian-12-r9"
 ../secret.sh git-ssh
-$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install nginx oci://registry-1.docker.io/bitnamicharts/nginx --version 25.2.14 -f values-nginx.yaml --wait \
+VALUES="-f values-nginx.yaml"
+if [ -z "$MODE" ]; then
+:
+else
+VALUES="$VALUES -f values-$MODE.yaml"
+fi
+$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install nginx oci://registry-1.docker.io/bitnamicharts/nginx --version 25.2.14 $VALUES --wait \
 	--set "global.imageRegistry=$EPF_CLUSTER_IMAGE_REGISTRY" \
 	--set "global.security.allowInsecureImages=true" \
 	--set "ingress.hostname=$PRODUCTION_DOMAIN" \
