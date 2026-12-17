@@ -6,7 +6,7 @@ cd Keycloak
 cd ../
 
 cd Gitea
-./gitea.sh "init"
+./gitea.sh
 cd ../
 
 #cd NGINX
