@@ -10,7 +10,7 @@ spec:
   deletionPolicy: Retain
   driver: rook-ceph.cephfs.csi.ceph.com
   source:
-    snapshotHandle: 0001-0009-rook-ceph-0000000000000001-6e45498a-7824-44c8-860f-f585373347de
+    snapshotHandle: 0001-0009-rook-ceph-0000000000000001-e2e852b7-6755-44d6-b68c-ef8989623b7a
   sourceVolumeMode: Filesystem
   volumeSnapshotClassName: csi-cephfsplugin-snapclass
   volumeSnapshotRef:
