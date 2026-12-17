@@ -9,6 +9,6 @@ cd Gitea
 ./gitea.sh
 cd ../
 
-#cd NGINX
-#./nginx.sh
-#cd ../
+cd NGINX
+./nginx.sh init
+cd ../
