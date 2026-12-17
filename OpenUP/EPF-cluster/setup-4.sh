@@ -11,4 +11,5 @@ cd ../
 
 cd NGINX
 ./nginx.sh init
+./nginx.sh
 cd ../
