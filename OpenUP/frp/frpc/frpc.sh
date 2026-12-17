@@ -34,5 +34,6 @@ $helm --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE upgrade --install frp
 	--set "app.envs.FRP_PROXIES_HTTP_GATEWAY_NAME=$DEPLOYMENT_POSTFIX-http-gateway" \
 	--set "app.envs.FRP_PROXIES_HTTPS_GATEWAY_NAME=$DEPLOYMENT_POSTFIX-https-gateway" \
 	--set "app.envs.FRP_PROXIES_HTTP_GATEWAY_LOCAL_IP=$GATEWAY_SERVICE" \
-	--set "app.envs.FRP_PROXIES_HTTPS_GATEWAY_LOCAL_IP=$GATEWAY_SERVICE"
+	--set "app.envs.FRP_PROXIES_HTTPS_GATEWAY_LOCAL_IP=$GATEWAY_SERVICE" \
+	--set "app.envs.FRP_SERVER_ADDR=$GATEWAY_IP"
 $kubectl --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE autoscale deployment frpc --max 1
