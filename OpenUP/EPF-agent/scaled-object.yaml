@@ -1,0 +1,15 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: epf-agent
+spec:
+  scaleTargetRef:
+    name: epf-agent
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: "http://prometheus-server.prometheus.svc.cluster.local"
+        query: "sum(rate(envoy_cluster_external_upstream_rq{envoy_cluster_name='default/cilium-gateway-epf-gateway/default_epf-agent_8123'}[1m])) or vector(0)"
+        threshold: '100'
