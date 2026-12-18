@@ -21,9 +21,9 @@ dependencies:
 - name: epf-file
   version: "1.0.0"
   repository: "file://../EPF-file/target/helm/kubernetes/epf-file"
-#- name: epf-gateway
-#  version: "1.0.0"
-#  repository: "file://../EPF-gateway/target/helm/kubernetes/epf-gateway"
+- name: epf-gateway
+  version: "1.0.0"
+  repository: "file://../EPF-gateway/target/helm/kubernetes/epf-gateway"
 #- name: epf-lang
 #  version: "1.0.0"
 #  repository: "file://../EPF-lang/target/helm/kubernetes/epf-lang"
@@ -48,9 +48,9 @@ dependencies:
 #- name: epf-query
 #  version: "1.0.0"
 #  repository: "file://../EPF-query/target/helm/kubernetes/epf-query"
-#- name: epf-registry
-#  version: "1.0.0"
-#  repository: "file://../EPF-registry/target/helm/kubernetes/epf-registry"
+- name: epf-registry
+  version: "1.0.0"
+  repository: "file://../EPF-registry/target/helm/kubernetes/epf-registry"
 #- name: epf-search
 #  version: "1.0.0"
 #  repository: "file://../EPF-search/target/helm/kubernetes/epf-search"
