@@ -913,7 +913,7 @@ networkPolicy:
 httpRoute:
   ## @param httpRoute.enabled Enable HTTPRoute generation for NGINX
   ##
-  enabled: false
+  enabled: true
   ## @param httpRoute.annotations Additional annotations for the HTTPRoute resource
   ##
   annotations: {}
@@ -932,6 +932,9 @@ httpRoute:
   ## @param httpRoute.hostnames [array] List of hostnames matching HTTP header
   ##
   hostnames:
+    - nginx.local
+    - nginx.local
+    - nginx.local
     - nginx.local
     - nginx.local
     - nginx.local
