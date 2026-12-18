@@ -4,9 +4,9 @@ metadata:
   name: epf-agent
 spec:
   hostnames:
-    - ${production.agent.domain}
-    - ${staging.agent.domain}
-    - ${dev.agent.domain}
+    - ${hosts.prod}
+    - ${hosts.stage}
+    - ${hosts.dev}
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
