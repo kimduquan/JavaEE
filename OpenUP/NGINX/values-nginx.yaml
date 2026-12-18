@@ -715,7 +715,7 @@ serverBlock: |-
   
   server {
     listen 0.0.0.0:8080;
-    server_name ~^(?<web>[^.]+)\.nip\.io$;
+    server_name ~^(?<web>[^.]+)\.192-168-1-7\.nip\.io$;
     root /app/web/dev/$web/public;
     access_log /opt/bitnami/nginx/logs/dev-access.log;
     error_log  /opt/bitnami/nginx/logs/dev-error.log error; 
