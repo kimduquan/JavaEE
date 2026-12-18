@@ -24,6 +24,6 @@ $helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install nginx oci://regist
 	--set "httpRoute.hostnames[2]=$DEV_DOMAIN" \
 	--set "httpRoute.hostnames[3]=$PRODUCTION_ACP_DOMAIN" \
 	--set "httpRoute.hostnames[4]=$STAGING_ACP_DOMAIN" \
-	--set "httpRoute.hostnames[5]=$DEV_ACP_DOMAIN" \
+	--set "httpRoute.hostnames[5]=$DEV_ACP_DOMAIN"
 $kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f scaled-object.yaml
 #kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f elasti-service.yaml
