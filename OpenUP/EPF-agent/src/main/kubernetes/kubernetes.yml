@@ -20,11 +20,11 @@ spec:
           weight: 1
       filters:
         - requestHeaderModifier:
-          set:
-            - name: X-Envoy-Decorator-Operation
-              value: epf-agent.default.svc.cluster.local
+            set:
+              - name: X-Envoy-Decorator-Operation
+                value: epf-agent.default.svc.cluster.local
           type: RequestHeaderModifier
       matches:
         - path:
-          type: PathPrefix
-          value: /
+            type: PathPrefix
+            value: /
