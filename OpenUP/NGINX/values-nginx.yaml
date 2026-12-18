@@ -640,7 +640,7 @@ cloneStaticSiteFromGit:
 serverBlock: |-
   server {
     listen 0.0.0.0:8080;
-    server_name kdq-192-168-1-6.nip.io;
+    server_name kdq-192-168-1-7.nip.io;
     root /app/web/dev/public;
     access_log /opt/bitnami/nginx/logs/dev-access.log;
     error_log  /opt/bitnami/nginx/logs/dev-error.log error; 
@@ -707,6 +707,18 @@ serverBlock: |-
     root /app/web/stage/$web/public;
     access_log /opt/bitnami/nginx/logs/stage-access.log;
     error_log  /opt/bitnami/nginx/logs/stage-error.log error; 
+    location / {
+      index index.html;
+      try_files $uri $uri/ =404;
+    }
+  }
+  
+  server {
+    listen 0.0.0.0:8080;
+    server_name ~^(?<web>[^.]+)\.nip\.io$;
+    root /app/web/dev/$web/public;
+    access_log /opt/bitnami/nginx/logs/dev-access.log;
+    error_log  /opt/bitnami/nginx/logs/dev-error.log error; 
     location / {
       index index.html;
       try_files $uri $uri/ =404;
