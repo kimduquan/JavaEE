@@ -1,7 +1,7 @@
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: nginx
+  name: epf-agent
 spec:
   hostnames:
     - prod
@@ -18,14 +18,14 @@ spec:
     - backendRefs:
         - group: ""
           kind: Service
-          name: nginx
-          port: 80
+          name: epf-agent
+          port: 8123
           weight: 1
       filters:
         - requestHeaderModifier:
           set:
             - name: X-Envoy-Decorator-Operation
-              value: nginx.default.svc.cluster.local
+              value: epf-agent.default.svc.cluster.local
           type: RequestHeaderModifier
       matches:
         - path:
