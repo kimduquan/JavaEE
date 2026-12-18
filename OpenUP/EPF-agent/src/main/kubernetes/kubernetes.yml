@@ -51,7 +51,7 @@ metadata:
   name: epf-agent
 spec:
   service: epf-agent
-  minTargetReplicas: 0
+  minTargetReplicas: 1
   scaleTargetRef:
     apiVersion: "apps/v1"
     kind: Deployment
