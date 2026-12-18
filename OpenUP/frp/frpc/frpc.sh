@@ -5,7 +5,9 @@ HELM_VALUES="-f target/helm/kubernetes/frpc/values.yaml"
 KUBE_CONFIG="${EPF_CLUSTER_KUBE_CONFIG}"
 IMAGE="fatedier/frpc:v0.72.0"
 ../../registry.sh ghcr.io "$IMAGE"
-if [ "$DEPLOYMENT" = "staging" ]; then
+if [ "$DEPLOYMENT" = "production" ]; then
+:
+else
     HELM_VALUES="$HELM_VALUES -f values-$DEPLOYMENT_POSTFIX.yaml"
 fi
 mvn clean package -U
@@ -17,6 +19,5 @@ $kubectl --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE wait --for=jsonpat
 $kubectl --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE delete --wait hpa frpc
 $helm --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE uninstall --wait frpc
 $helm --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE upgrade --install frpc target/helm/kubernetes/frpc --wait $HELM_VALUES \
-	--set "app.image=$EPF_CLUSTER_IMAGE_REGISTRY/$IMAGE" \
-	--set "app.envs.FRP_SERVER_PORT=$FRP_SERVER_PORT"
+	--set "app.image=$EPF_CLUSTER_IMAGE_REGISTRY/$IMAGE"
 $kubectl --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE autoscale deployment frpc --max 1
