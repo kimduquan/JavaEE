@@ -913,7 +913,7 @@ networkPolicy:
 httpRoute:
   ## @param httpRoute.enabled Enable HTTPRoute generation for NGINX
   ##
-  enabled: true
+  enabled: false
   ## @param httpRoute.annotations Additional annotations for the HTTPRoute resource
   ##
   annotations: {}
