@@ -249,13 +249,13 @@ jaeger:
     successThreshold: 1
     timeoutSeconds: 1
   startupProbe: {}
-  # resources:
-  #   limits:
-  #     cpu: 500m
-  #     memory: 512Mi
-  #   requests:
-  #     cpu: 256m
-  #     memory: 128Mi
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 1m
+      memory: 32Mi
   nodeSelector: {}
   tolerations: []
   affinity: {}
