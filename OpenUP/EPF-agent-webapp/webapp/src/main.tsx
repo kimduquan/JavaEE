@@ -41,16 +41,16 @@ import { AcpApp, LoginDialog, WorkbenchShell, useAcpStore } from '@acp-component
 import { createWebPlatform } from './webPlatform';
 
 const isLocalDev = import.meta.env.DEV;
-const LOCAL_AGENT_URL = 'ws://127.0.0.1:3100';
+const LOCAL_AGENT_URL = import.meta.env.VITE_AGENT_URL;
 
-const builtinAgents: AgentConfig[] = isLocalDev
-  ? [{
-      id: 'local-agent',
-      name: 'Local Agent',
+const builtinAgents: AgentConfig[] = 
+    [{
+      id: 'built-in-agent',
+      name: 'Built-in Agent',
       protocol: 'v1',
       transport: { type: 'websocket', url: LOCAL_AGENT_URL },
-    }]
-  : [];
+      clientInfo: { name: 'Built-in Agent', version: '1.0.0' }
+    }];
 
 function AppInner() {
   const activeSessionId = useAcpStore((s) => s.activeSessionId);
