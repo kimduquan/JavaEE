@@ -57,6 +57,20 @@ REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
 REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
 AGENT_SKILLS_DIR = ".agents/skills"
 
+class EPFModel:
+    def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
+        self.name: str = name
+        self.value: str = value
+        self.description: str | None = description
+        self.model: BaseChatModel = model
+
+    def as_dict(self) -> dict[str, str]:
+        data: dict[str, str] = {}
+        data["name"] = self.name
+        data["value"] = self.value
+        data["description"] = self.description
+        return data
+
 class EPFAgentState(DeepAgentState):
     """"""
 
@@ -86,8 +100,8 @@ class EPFAgent:
 
     def get_model(self, model: str) -> BaseChatModel:
         for agent_model in MODELS:
-            if agent_model.name == model:
-                return agent_model
+            if agent_model.value == model:
+                return agent_model.model
 
     def create_sub_agents(self, session_context: AgentSessionContext) -> Optional[List[SubAgent]]:
         return None
@@ -199,7 +213,7 @@ class EPFAgent:
                 system_prompt=system_prompt,
                 #middleware=middleware,
                 subagents=subagents,
-                skills=skills,
+                #skills=skills,
                 memory=memory,
                 permissions=permissions,
                 backend=backend,
@@ -233,7 +247,7 @@ class EPFSupervisorAgent(EPFAgent):
                 model=agent.get_model(session_context.model),
                 #middleware=agent.get_middleware(),
                 interrupt_on=agent.get_interrupt_on(),
-                skills=skills,
+                #skills=skills,
                 permissions=agent.get_permissions(),
                 response_format=agent.get_response_format(),
                 system_prompt=agent.get_system_prompt().content
@@ -243,8 +257,8 @@ class EPFSupervisorAgent(EPFAgent):
 
 AGENTS: List[EPFAgent] = []
 
-MODELS: list[BaseChatModel] = [
-    ChatLiteLLM(model=LLM, model_name=LLM_NAME, name=LLM_NAME, api_base=LLM_API_URL, api_key=LLM_API_KEY)
+MODELS: list[EPFModel] = [
+    EPFModel(name=LLM_NAME, value=LLM, description=LLM_NAME, model=ChatLiteLLM(model=LLM, api_base=LLM_API_URL, api_key=LLM_API_KEY))
 ]
 
 SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
@@ -255,11 +269,7 @@ AGENT = "agent"
 def get_agent_models() -> list[dict[str, str]]:
     agent_models: list[dict[str, str]] = []
     for model in MODELS:
-        agent_model: dict[str, str] = {}
-        agent_model["name"] = model.name
-        agent_model["value"] = model.name
-        agent_model["description"] = model.name
-        agent_models.append(agent_model)
+        agent_models.append(model.as_dict())
     return agent_models
 
 def get_agent(session_context: AgentSessionContext) -> EPFAgent:
