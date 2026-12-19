@@ -17,6 +17,10 @@ operatorConfig:
     controllerPlugin:
       hostNetwork: true
       priorityClassName: system-cluster-critical
+      resources:
+        requests:
+          cpu: 1m
+          memory: 64Mi
       tolerations:
         - effect: NoSchedule
           key: node-role.kubernetes.io/control-plane
@@ -31,6 +35,10 @@ drivers:
           key: node-role.kubernetes.io/control-plane
     controllerPlugin:
       hostNetwork: true
+      resources:
+        requests:
+          cpu: 1m
+          memory: 72Mi
       tolerations:
         - effect: NoSchedule
           key: node-role.kubernetes.io/control-plane
@@ -39,6 +47,10 @@ drivers:
     name: rook-ceph.cephfs.csi.ceph.com # csi-provisioner-name
     controllerPlugin:
       hostNetwork: true
+      resources:
+        requests:
+          cpu: 1m
+          memory: 80Mi
       tolerations:
         - effect: NoSchedule
           key: node-role.kubernetes.io/control-plane
