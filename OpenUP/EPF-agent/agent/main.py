@@ -40,7 +40,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 from langgraph.cache.memory import InMemoryCache
 
-DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
+DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
 LLM = LLM_PROVIDER + "/" + LLM_NAME
