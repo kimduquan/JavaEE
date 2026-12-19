@@ -213,7 +213,7 @@ class EPFAgent:
                 system_prompt=system_prompt,
                 #middleware=middleware,
                 subagents=subagents,
-                #skills=skills,
+                skills=skills,
                 memory=memory,
                 permissions=permissions,
                 backend=backend,
@@ -247,7 +247,7 @@ class EPFSupervisorAgent(EPFAgent):
                 model=agent.get_model(session_context.model),
                 #middleware=agent.get_middleware(),
                 interrupt_on=agent.get_interrupt_on(),
-                #skills=skills,
+                skills=skills,
                 permissions=agent.get_permissions(),
                 response_format=agent.get_response_format(),
                 system_prompt=agent.get_system_prompt().content
