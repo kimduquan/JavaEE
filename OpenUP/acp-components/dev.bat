@@ -1,3 +1,3 @@
+set VITE_AGENT_URL=ws://localhost:8123/acp/ws
 cd acp-components
-start "dev:server" cmd /k "pnpm dev:server"
-start "dev" cmd /k "pnpm dev"
+call pnpm dev
