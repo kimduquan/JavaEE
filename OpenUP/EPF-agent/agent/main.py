@@ -41,12 +41,14 @@ from langgraph.store.memory import InMemoryStore
 from langgraph.cache.memory import InMemoryCache
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
-LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gemma4-e4b-it-qat")
+LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
+LLM = LLM_PROVIDER + "/" + LLM_NAME
 LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/openai/v1")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
-MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp-192-168-1-241.nip.io/agent/mcp")
+MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:9197/agent/mcp")
 REDIS_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
 REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
@@ -83,7 +85,9 @@ class EPFAgent:
         self._cache: BaseCache = None
 
     def get_model(self, model: str) -> BaseChatModel:
-        return ChatLiteLLM(model=model, api_base=LLM_API_URL, api_key=LLM_API_KEY)
+        for agent_model in MODELS:
+            if agent_model.name == model:
+                return agent_model
 
     def create_sub_agents(self, session_context: AgentSessionContext) -> Optional[List[SubAgent]]:
         return None
@@ -179,7 +183,7 @@ class EPFAgent:
         #    UnsupportedContentMiddleware(),
         #    ModelRefusalMiddleware()
         #]
-        middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
+        #middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
         skills_path: str = session_context.cwd + AGENT_SKILLS_DIR
         skills: list[str] = self.read_skills(path=skills_path)
         permissions: list[FilesystemPermission] = self.get_permissions()
@@ -193,7 +197,7 @@ class EPFAgent:
                 model=model,
                 tools=tools,
                 system_prompt=system_prompt,
-                middleware=middleware,
+                #middleware=middleware,
                 subagents=subagents,
                 skills=skills,
                 memory=memory,
@@ -226,8 +230,8 @@ class EPFSupervisorAgent(EPFAgent):
                 name=prompt.name,
                 description=prompt.description,
                 tools=agent.get_tools(),
-                model=agent.get_model(LLM_MODEL),
-                middleware=agent.get_middleware(),
+                model=agent.get_model(session_context.model),
+                #middleware=agent.get_middleware(),
                 interrupt_on=agent.get_interrupt_on(),
                 skills=skills,
                 permissions=agent.get_permissions(),
@@ -240,7 +244,7 @@ class EPFSupervisorAgent(EPFAgent):
 AGENTS: List[EPFAgent] = []
 
 MODELS: list[BaseChatModel] = [
-    ChatLiteLLM(model=LLM_MODEL)
+    ChatLiteLLM(model=LLM, model_name=LLM_NAME, name=LLM_NAME, api_base=LLM_API_URL, api_key=LLM_API_KEY)
 ]
 
 SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
@@ -249,10 +253,14 @@ SUPERVISOR_AGENT = "supervisor"
 AGENT = "agent"
 
 def get_agent_models() -> list[dict[str, str]]:
-    models: list[dict[str, str]] = []
+    agent_models: list[dict[str, str]] = []
     for model in MODELS:
-        models.append(model.asdict())
-    return models
+        agent_model: dict[str, str] = {}
+        agent_model["name"] = model.name
+        agent_model["value"] = model.name
+        agent_model["description"] = model.name
+        agent_models.append(agent_model)
+    return agent_models
 
 def get_agent(session_context: AgentSessionContext) -> EPFAgent:
     for agent in AGENTS:
@@ -377,6 +385,8 @@ async def create_server(mcp: MCPAdapter) -> asyncio.Server:
         if(supervisor == supervisor_prompt.name):
             agent_prompts.append(prompt)
     agents = await create_agents(mcp=mcp, supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts, tools=tools, skills=skills)
+    for agent in agents:
+        AGENTS.append(agent)
     default_agent_mode = agents[0].get_mode()
     agent_modes = init_agent_modes(agents=agents)
     models = get_agent_models()
