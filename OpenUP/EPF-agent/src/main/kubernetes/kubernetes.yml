@@ -22,7 +22,7 @@ spec:
         - requestHeaderModifier:
             set:
               - name: X-Envoy-Decorator-Operation
-                value: epf-agent.default.svc.cluster.local
+                value: epf-agent.default.svc.cluster.local:8123
           type: RequestHeaderModifier
       matches:
         - path:
