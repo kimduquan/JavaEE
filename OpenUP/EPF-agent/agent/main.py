@@ -28,8 +28,8 @@ from deepagents.middleware.skills import SkillSource, SkillsMiddleware
 from deepagents.middleware.unsupported_content import UnsupportedContentMiddleware
 from deepagents import DeepAgentState, MemoryMiddleware, SubAgent, SubAgentMiddleware, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
-from langgraph.checkpoint.redis import RedisSaver
-from langgraph.store.redis import RedisStore
+from langgraph.checkpoint.redis import AsyncRedisSaver
+from langgraph.store.redis import AsyncRedisStore
 from mcp_types import GetPromptResult, Prompt
 from redisvl.redis.connection import RedisConnectionFactory
 from deepagents.backends.filesystem import FilesystemBackend
@@ -81,8 +81,27 @@ class EPFAgentContext:
 class EPFAgentResponse:
     """"""
 
+class EPFAgentProvider:
+
+    def __init__(self, checkpointer: Checkpointer, store: BaseStore, cache: BaseCache):
+        self._checkpointer: Checkpointer = checkpointer
+        self._store: BaseStore = store
+        self._cache: BaseCache = cache
+
+    def get_checkpointer(self) -> Checkpointer:
+        return self._checkpointer
+
+    def get_store(self) -> BaseStore:
+        return self._store
+
+    def get_cache(self) -> BaseCache:
+        return self._cache
+
+    def get_backend(self, session_context: AgentSessionContext) -> BackendProtocol:
+        return FilesystemBackend(root_dir=session_context.cwd, virtual_mode=True)
+
 class EPFAgent:
-    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill]):
+    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         self._prompt: Prompt = prompt
         self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
         self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
@@ -94,9 +113,7 @@ class EPFAgent:
         for skill in skills:
             self._mcp_skills.append(skill)
         self._skills: List[str] = None
-        self._checkpointer: Checkpointer = None
-        self._store: BaseStore = None
-        self._cache: BaseCache = None
+        self._provider: EPFAgentProvider = provider
 
     def get_model(self, model: str) -> BaseChatModel:
         for agent_model in MODELS:
@@ -106,43 +123,11 @@ class EPFAgent:
     def create_sub_agents(self, session_context: AgentSessionContext) -> Optional[List[SubAgent]]:
         return None
 
-    def get_checkpointer(self) -> Checkpointer:
-        if self._checkpointer is None:
-            if REDIS_ENABLE:
-                with RedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
-                    redis_saver.setup()
-                    self._checkpointer = redis_saver
-            else:
-                self._checkpointer = InMemorySaver()
-        return self._checkpointer
-
-    def get_store(self) -> BaseStore:
-        if self._store is None:
-            if REDIS_ENABLE:
-                with RedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
-                    redis_store.setup()
-                    self._store = redis_store
-            else:
-                self._store = InMemoryStore()
-        return self._store
-
-    def get_cache(self) -> BaseCache:
-        if self._cache is None:
-            if REDIS_ENABLE:
-                redis = RedisConnectionFactory.get_redis_connection(REDIS_CONNECTION_STRING)
-                self._cache = RedisCache(redis=redis)
-            else:
-                self._cache = InMemoryCache()
-        return self._cache
-
     def get_system_prompt(self) -> SystemMessage:
         return self._system_prompt
 
     def get_tools(self) -> List[BaseTool]:
         return self._tools
-
-    def get_backend(self, session_context: AgentSessionContext) -> BackendProtocol:
-        return FilesystemBackend(root_dir=session_context.cwd, virtual_mode=True)
 
     def get_memory(self, session_context: AgentSessionContext) -> List[str]:
         return []
@@ -175,12 +160,16 @@ class EPFAgent:
     def get_mode(self) -> SessionMode:
         return self._mode
 
+    def get_provider(self) -> EPFAgentProvider:
+        return self._provider
+
     def create_session(self, session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
         model: BaseChatModel = self.get_model(session_context.model)
         tools: list[BaseTool] = self.get_tools()
         system_prompt = self.get_system_prompt()
         subagents = self.create_sub_agents(session_context=session_context)
-        backend: BackendProtocol = self.get_backend(session_context=session_context)
+        provider: EPFAgentProvider = self.get_provider()
+        backend: BackendProtocol = provider.get_backend(session_context=session_context)
         #skill_sources: list[SkillSource] = []
         memory: list[str] = self.get_memory(session_context=session_context)
         interrupt_on: InterruptOnConfig = self.get_interrupt_on()
@@ -202,11 +191,6 @@ class EPFAgent:
         skills: list[str] = self.read_skills(path=skills_path)
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
-        state_schema = EPFAgentState
-        context_schema = EPFAgentContext
-        checkpointer = self.get_checkpointer()
-        store = self.get_store()
-        cache = self.get_cache()
         agent = create_deep_agent(
                 model=model,
                 tools=tools,
@@ -219,19 +203,19 @@ class EPFAgent:
                 backend=backend,
                 interrupt_on=interrupt_on,
                 response_format=response_format,
-                state_schema=state_schema,
-                context_schema=context_schema,
-                checkpointer=checkpointer,
-                store=store,
+                state_schema=EPFAgentState,
+                context_schema=EPFAgentContext,
+                checkpointer=provider.get_checkpointer(),
+                store=provider.get_store(),
                 debug=DEBUG,
                 name=prompt.name,
-                cache=cache
+                cache=provider.get_cache()
             )
         return agent
 
 class EPFSupervisorAgent(EPFAgent):
-    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill]):
-        super().__init__(prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills)
+    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+        super().__init__(prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
         self._agents: List[EPFAgent] = agents
 
     def create_sub_agents(self, session_context: AgentSessionContext) -> List[SubAgent]:
@@ -290,32 +274,55 @@ def get_agent_tools(agent_name: str, tools: list[BaseTool]) -> list[BaseTool]:
             agent_tools.append(tool)
     return agent_tools
 
-async def create_agent(mcp: MCPAdapter, prompt: Prompt, tools: list[BaseTool], skills: list[Skill]) -> EPFAgent:
+async def create_agent(mcp: MCPAdapter, prompt: Prompt, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider) -> EPFAgent:
     prompt_result = await mcp.client.get_prompt(name=prompt.name)
     name = prompt.name
     agent_tools = get_agent_tools(agent_name=name, tools=tools)
-    agent = EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=skills)
+    agent = EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=skills, provider=provider)
     return agent
 
-async def create_supervisor_agent(mcp: MCPAdapter, supervisor_prompt: Prompt, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill]) -> EPFSupervisorAgent:
+async def create_supervisor_agent(mcp: MCPAdapter, supervisor_prompt: Prompt, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider) -> EPFSupervisorAgent:
     agent_name = supervisor_prompt.name
     supervisor_agent_prompt_result = await mcp.client.get_prompt(name=supervisor_prompt.name)
     agent_tools = get_agent_tools(agent_name=agent_name, tools=tools)
-    supervisor_agent = EPFSupervisorAgent(prompt=supervisor_prompt, prompt_result=supervisor_agent_prompt_result, agents=agents, tools=agent_tools, skills=skills)
+    supervisor_agent = EPFSupervisorAgent(prompt=supervisor_prompt, prompt_result=supervisor_agent_prompt_result, agents=agents, tools=agent_tools, skills=skills, provider=provider)
     return supervisor_agent
 
-async def create_agents(mcp: MCPAdapter, supervisor_prompt: Prompt, agent_prompts: list[Prompt], tools: list[BaseTool], skills: list[Skill]) -> List[EPFAgent]:
+async def create_agents(mcp: MCPAdapter, supervisor_prompt: Prompt, agent_prompts: list[Prompt], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider) -> List[EPFAgent]:
     sub_agents: List[EPFAgent] = []
     for agent_prompt in agent_prompts:
-        agent = await create_agent(mcp=mcp, prompt=agent_prompt, tools=tools, skills=skills)
+        agent = await create_agent(mcp=mcp, prompt=agent_prompt, tools=tools, skills=skills, provider=provider)
         sub_agents.append(agent)
-    supervisor_agent = await create_supervisor_agent(mcp=mcp, supervisor_prompt=supervisor_prompt, agents=sub_agents, tools=tools, skills=skills)
+    supervisor_agent = await create_supervisor_agent(mcp=mcp, supervisor_prompt=supervisor_prompt, agents=sub_agents, tools=tools, skills=skills, provider=provider)
     agents: List[EPFAgent] = [
         supervisor_agent
     ]
     for sub_agent in sub_agents:
         agents.append(sub_agent)
     return agents
+
+async def create_agent_provider() -> EPFAgentProvider:
+    checkpointer: Checkpointer = None
+    if REDIS_ENABLE:
+        async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
+            await redis_saver.setup()
+            checkpointer = redis_saver
+    else:
+        checkpointer = InMemorySaver()
+    store: BaseStore = None
+    if REDIS_ENABLE:
+        async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
+            await redis_store.setup()
+            store = redis_store
+    else:
+        store = InMemoryStore()
+    cache: BaseCache = None
+    if REDIS_ENABLE:
+        redis = RedisConnectionFactory.get_redis_connection(REDIS_CONNECTION_STRING)
+        cache = RedisCache(redis=redis)
+    else:
+        cache = InMemoryCache()
+    return EPFAgentProvider(checkpointer=checkpointer, store=store, cache=cache)
 
 def init_agent_modes(agents: List[EPFAgent]) -> List[SessionMode]:
     modes: List[SessionMode] = []
@@ -394,7 +401,8 @@ async def create_server(mcp: MCPAdapter) -> asyncio.Server:
         supervisor = prompt.meta.get(SUPERVISOR_AGENT, "")
         if(supervisor == supervisor_prompt.name):
             agent_prompts.append(prompt)
-    agents = await create_agents(mcp=mcp, supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts, tools=tools, skills=skills)
+    provider: EPFAgentProvider = await create_agent_provider()
+    agents = await create_agents(mcp=mcp, supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts, tools=tools, skills=skills, provider=provider)
     for agent in agents:
         AGENTS.append(agent)
     default_agent_mode = agents[0].get_mode()
