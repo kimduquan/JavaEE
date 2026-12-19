@@ -301,28 +301,15 @@ async def create_agents(mcp: MCPAdapter, supervisor_prompt: Prompt, agent_prompt
         agents.append(sub_agent)
     return agents
 
-async def create_agent_provider() -> EPFAgentProvider:
-    checkpointer: Checkpointer = None
-    if REDIS_ENABLE:
-        async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
-            await redis_saver.setup()
-            checkpointer = redis_saver
-    else:
-        checkpointer = InMemorySaver()
-    store: BaseStore = None
-    if REDIS_ENABLE:
-        async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
-            await redis_store.setup()
-            store = redis_store
-    else:
-        store = InMemoryStore()
-    cache: BaseCache = None
-    if REDIS_ENABLE:
-        redis = RedisConnectionFactory.get_redis_connection(REDIS_CONNECTION_STRING)
-        cache = RedisCache(redis=redis)
-    else:
-        cache = InMemoryCache()
-    return EPFAgentProvider(checkpointer=checkpointer, store=store, cache=cache)
+async def create_redis_agent_provider(redis_saver: AsyncRedisSaver, redis_store: AsyncRedisStore, connection_string: str) -> EPFAgentProvider:
+    await redis_saver.setup()
+    await redis_store.setup()
+    redis = RedisConnectionFactory.get_async_redis_connection(connection_string)
+    redis_cache = RedisCache(redis=redis)
+    return EPFAgentProvider(checkpointer=redis_saver, store=redis_store, cache=redis_cache)
+
+def create_memory_agent_provider() -> EPFAgentProvider:
+    return EPFAgentProvider(checkpointer=InMemorySaver(), store=InMemoryStore(), cache=InMemoryCache())
 
 def init_agent_modes(agents: List[EPFAgent]) -> List[SessionMode]:
     modes: List[SessionMode] = []
@@ -387,7 +374,7 @@ class EPFAgentServer(AgentServerACP):
                 ]
             }
 
-async def create_server(mcp: MCPAdapter) -> asyncio.Server:
+async def create_agent_server(mcp: MCPAdapter, provider: EPFAgentProvider) -> AgentServerACP:
     tools: list[BaseTool] = await list_tools(mcp=mcp)
     skills: list[Skill] = await read_skills(mcp=mcp)
     prompts: list[Prompt] = await mcp.client.list_prompts()
@@ -401,7 +388,6 @@ async def create_server(mcp: MCPAdapter) -> asyncio.Server:
         supervisor = prompt.meta.get(SUPERVISOR_AGENT, "")
         if(supervisor == supervisor_prompt.name):
             agent_prompts.append(prompt)
-    provider: EPFAgentProvider = await create_agent_provider()
     agents = await create_agents(mcp=mcp, supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts, tools=tools, skills=skills, provider=provider)
     for agent in agents:
         AGENTS.append(agent)
@@ -409,14 +395,24 @@ async def create_server(mcp: MCPAdapter) -> asyncio.Server:
     agent_modes = init_agent_modes(agents=agents)
     models = get_agent_models()
     modes = SessionModeState(current_mode_id=default_agent_mode.id, available_modes=agent_modes)
-    acp_agent = EPFAgentServer(mcp=mcp, path="", modes=modes, models=models, load_sessions=True)
-    server = await serve_acp(agent=acp_agent, host=HOST, port=int(PORT))
-    return server
+    return EPFAgentServer(mcp=mcp, path="", modes=modes, models=models, load_sessions=True)
+
+async def serve_agent_server(agent_server: AgentServerACP) -> None:
+    server = await serve_acp(agent=agent_server, host=HOST, port=int(PORT))
+    await server.serve_forever()
 
 async def main() -> None:
     async with MCPAdapter(MCP_SERVER_URL) as mcp:
-        server = await create_server(mcp=mcp)
-        await server.serve_forever()
+        if REDIS_ENABLE:
+            async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
+                async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
+                    provider = await create_redis_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING)
+                    agent_server = await create_agent_server(mcp=mcp, provider=provider)
+                    await serve_agent_server(agent_server=agent_server)
+        else:
+            provider = create_memory_agent_provider()
+            agent_server = await create_agent_server(mcp=mcp, provider=provider)
+            await serve_agent_server(agent_server=agent_server)
 
 if __name__ == "__main__":
     asyncio.run(main())
