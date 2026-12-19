@@ -4109,13 +4109,13 @@ clustermesh:
       # -- How are unhealthy, but running, pods counted for eviction
       unhealthyPodEvictionPolicy: null
     # -- Resource requests and limits for the clustermesh-apiserver
-    resources: {}
-    #   requests:
-    #     cpu: 100m
-    #     memory: 64Mi
-    #   limits:
-    #     cpu: 1000m
-    #     memory: 1024M
+    resources:
+      requests:
+        cpu: 1m
+        memory: 80Mi
+      limits:
+        cpu: 500m
+        memory: 512M
 
     # -- Affinity for clustermesh.apiserver
     affinity:
