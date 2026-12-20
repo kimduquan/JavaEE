@@ -40,15 +40,14 @@ import type { AgentConfig } from '@acp-components/core';
 import { AcpApp, LoginDialog, WorkbenchShell, useAcpStore } from '@acp-components/react';
 import { createWebPlatform } from './webPlatform';
 
-const isLocalDev = import.meta.env.DEV;
-const LOCAL_AGENT_URL = import.meta.env.VITE_AGENT_URL;
+const AGENT_URL = import.meta.env.VITE_AGENT_URL;
 
 const builtinAgents: AgentConfig[] = 
     [{
       id: 'built-in-agent',
       name: 'Built-in Agent',
       protocol: 'v1',
-      transport: { type: 'websocket', url: LOCAL_AGENT_URL },
+      transport: { type: 'websocket', url: AGENT_URL },
       clientInfo: { name: 'Built-in Agent', version: '1.0.0' }
     }];
 
@@ -71,7 +70,7 @@ function AppInner() {
 function App() {
   return (
     <AcpApp
-      platform={createWebPlatform({ enableFs: isLocalDev })}
+      platform={createWebPlatform()}
       agents={builtinAgents}
       theme="dark"
     >

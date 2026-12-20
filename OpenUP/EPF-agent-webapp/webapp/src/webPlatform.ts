@@ -1,76 +1,8 @@
 import type {
   Platform,
   PlatformStorage,
-  FileTreeNode,
-  FileTreeWatchCallbacks,
-  FileTreeWatcher,
 } from '@acp-components/react';
-
-// ---------------------------------------------------------------------------
-// Web Platform - browser capabilities shared by local dev and GitHub Pages.
-//
-// Local dev can opt into server-backed fs through Vite's /api proxy. Production
-// builds omit the slice, so GitHub Pages exposes no file-system capability.
-// ---------------------------------------------------------------------------
-
-async function serverReadDirectory(path: string): Promise<FileTreeNode[]> {
-  const res = await fetch(`/api/readdir?path=${encodeURIComponent(path)}`);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `HTTP ${res.status}`);
-  }
-  return res.json();
-}
-
-async function serverReadFileContent(path: string): Promise<string> {
-  const res = await fetch(`/api/readfile?path=${encodeURIComponent(path)}`);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `HTTP ${res.status}`);
-  }
-  const data = await res.json() as { content: string };
-  return data.content;
-}
-
-function createServerFileWatcher(callbacks: FileTreeWatchCallbacks): FileTreeWatcher {
-  const eventSources = new Map<string, EventSource>();
-
-  const subscribe = (cwd: string) => {
-    if (eventSources.has(cwd)) return;
-    const es = new EventSource(`/api/watch?cwd=${encodeURIComponent(cwd)}`);
-    eventSources.set(cwd, es);
-
-    es.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data) as { type: string; cwd: string; path: string };
-        if (data.type === 'directory') {
-          callbacks.onDirectoryChanged(data.cwd, data.path);
-        } else {
-          callbacks.onWorkspaceChanged(data.cwd);
-        }
-      } catch {
-        // Ignore malformed server events.
-      }
-    };
-
-    es.onerror = () => {
-      es.close();
-      eventSources.delete(cwd);
-    };
-  };
-
-  const unsubscribe = (cwd: string) => {
-    eventSources.get(cwd)?.close();
-    eventSources.delete(cwd);
-  };
-
-  const dispose = () => {
-    for (const es of eventSources.values()) es.close();
-    eventSources.clear();
-  };
-
-  return { subscribe, unsubscribe, dispose };
-}
+import { createFileSystem, showDirectoryPicker, showFilePicker } from './fileSystem';
 
 // ---------------------------------------------------------------------------
 // Locale detection — browser language. Lifted into a helper so `onLocaleChanged`
@@ -130,36 +62,25 @@ function createLocalStorageStorage(name: string): PlatformStorage {
 // Factory
 // ---------------------------------------------------------------------------
 
-export interface WebPlatformOptions {
-  /** Enable the local bridge's read-only file-system API. */
-  enableFs?: boolean;
-}
-
-export function createWebPlatform({ enableFs = false }: WebPlatformOptions = {}): Platform {
+export function createWebPlatform(): Platform {
   return {
     platform: 'web',
     os: undefined,
-
-    ...(enableFs
-      ? {
-          fs: {
-            readDirectory: serverReadDirectory,
-            readFileContent: serverReadFileContent,
-            watchFileTree: (callbacks: FileTreeWatchCallbacks) => createServerFileWatcher(callbacks),
-          },
-        }
-      : {}),
+    ...({
+          fs: createFileSystem(),
+        }),
 
     dialogs: {
       openLink: (url: string) => {
         window.open(url, '_blank', 'noopener,noreferrer');
       },
       openFilePicker: async (opts?: { directory?: boolean; title?: string }) => {
-        // The selected path belongs to the local/remote agent host. The browser
-        // uses text input because it cannot provide an absolute host path.
-        void opts;
-        const path = window.prompt('Enter project directory path:', '');
-        return path?.trim() || null;
+        if(opts?.directory){
+          return await showDirectoryPicker();
+        }
+        else{
+          return await showFilePicker();
+        }
       },
       notify: async (title: string, description?: string) => {
         // Best-effort web notification; silently no-op if disallowed.
