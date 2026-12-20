@@ -3,6 +3,7 @@ import os
 from typing import Any, List
 from dataclasses import dataclass
 from typing import Optional
+from deepagents.backends import CompositeBackend, StateBackend
 from fastmcp import Skill
 from langchain_core.language_models import BaseChatModel
 from langchain_litellm.chat_models.litellm import ChatLiteLLM
@@ -32,7 +33,6 @@ from langgraph.checkpoint.redis import AsyncRedisSaver
 from langgraph.store.redis import AsyncRedisStore
 from mcp_types import GetPromptResult, Prompt
 from redisvl.redis.connection import RedisConnectionFactory
-from deepagents.backends.filesystem import FilesystemBackend
 from acp.schema import SessionMode, SessionModeState
 from langchain.mcp import MCPAdapter, as_langchain_tool
 from fastmcp.skills.models import MCPSkill
@@ -87,6 +87,8 @@ class EPFAgentProvider:
         self._checkpointer: Checkpointer = checkpointer
         self._store: BaseStore = store
         self._cache: BaseCache = cache
+        routes: dict[str, BackendProtocol] = {}
+        self._backend: BackendProtocol = CompositeBackend(default=StateBackend(), routes=routes)
 
     def get_checkpointer(self) -> Checkpointer:
         return self._checkpointer
@@ -98,7 +100,7 @@ class EPFAgentProvider:
         return self._cache
 
     def get_backend(self, session_context: AgentSessionContext) -> BackendProtocol:
-        return FilesystemBackend(root_dir=session_context.cwd, virtual_mode=True)
+        return self._backend
 
 class EPFAgent:
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
