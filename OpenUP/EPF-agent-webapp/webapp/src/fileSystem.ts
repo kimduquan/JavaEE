@@ -85,7 +85,6 @@ async function getDirectoryEntries(workspace: Workspace, directoryHandle: FileSy
                     name: entry.name,
                     kind: entry.kind,
                     path: entryPath,
-                    loaded: true
                 });
                 console.log("entry:", entryPath);
             }
@@ -107,6 +106,7 @@ async function readDirectory(path: string): Promise<FileTreeNode[]> {
                 const entries = await getDirectoryEntries(workspace, directoryHandle);
                 if(entries){
                     console.log("read directory entries:", path, entries.length);
+                    return entries;
                 }
             }
         }
