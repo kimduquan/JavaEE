@@ -37,18 +37,10 @@ async function getWorkspace(segments: string[]): Promise<Workspace | null> {
     return null;
 }
 
-async function resolveWorkspaceDirectory(directoryHandle: FileSystemDirectoryHandle): Promise<Workspace | null> {
-    const handles = await getHandles();
-    for await (const [name, handle] of handles){
-        const relativeSegments = await handle.resolve(directoryHandle);
-        if(relativeSegments && relativeSegments.length > 0){
-            return {name: name, handle: handle};
-        }
-    }
-    return null;
-}
-
 async function getDirectoryHandle(workspaceHandle: FileSystemDirectoryHandle, relativeSegments: string[]): Promise<FileSystemDirectoryHandle | null> {
+    if(relativeSegments.length == 0){
+        return workspaceHandle;
+    }
     let parentHandle = workspaceHandle;
     for(const segment in relativeSegments){
         let childrenHandle: FileSystemDirectoryHandle | null = null;
@@ -79,27 +71,26 @@ interface Workspace {
     name: string
 }
 
-async function getDirectoryEntries(directoryHandle: FileSystemDirectoryHandle): Promise<FileTreeNode[] | null> {
-    const workspace = await resolveWorkspaceDirectory(directoryHandle);
-    if(workspace){
-        const workspaceSegments = await workspace.handle.resolve(directoryHandle);
-        if(workspaceSegments){
-            const entries: FileTreeNode[] = [];
-            for await(const [, entry] of directoryHandle.entries()){
-                const relativeSegments = await directoryHandle.resolve(entry);
-                if(relativeSegments){
-                    const entrySegments: string[] = [];
-                    entrySegments.push(workspace.name);
-                    const entryPath = entrySegments.concat(workspaceSegments).concat(relativeSegments).join('/');
-                    entries.push({
-                        name: entry.name,
-                        kind: entry.kind,
-                        path: entryPath
-                    });
-                }
+async function getDirectoryEntries(workspace: Workspace, directoryHandle: FileSystemDirectoryHandle): Promise<FileTreeNode[] | null> {
+    const directorySegments = await workspace.handle.resolve(directoryHandle);
+    if(directorySegments){
+        const entries: FileTreeNode[] = [];
+        for await(const [, entry] of directoryHandle.entries()){
+            const relativeSegments = await directoryHandle.resolve(entry);
+            if(relativeSegments){
+                const entrySegments: string[] = [];
+                entrySegments.push(workspace.name);
+                const entryPath = entrySegments.concat(directorySegments).concat(relativeSegments).join('/');
+                entries.push({
+                    name: entry.name,
+                    kind: entry.kind,
+                    path: entryPath,
+                    loaded: true
+                });
+                console.log("entry:", entryPath);
             }
-            return entries;
         }
+        return entries;
     }
     return null;
 }
@@ -113,9 +104,9 @@ async function readDirectory(path: string): Promise<FileTreeNode[]> {
             const relativeSegments = segments.slice(1);
             const directoryHandle = await getDirectoryHandle(workspace.handle, relativeSegments);
             if(directoryHandle){
-                const entries = await getDirectoryEntries(directoryHandle);
+                const entries = await getDirectoryEntries(workspace, directoryHandle);
                 if(entries){
-                    console.log("read directory", path);
+                    console.log("read directory entries:", path, entries.length);
                 }
             }
         }
@@ -136,10 +127,11 @@ async function readFileContent(path: string, context?: HostRequestContext): Prom
         const workspace = await getWorkspace(segments);
         if(workspace){
             const relativeParentSegments = segments.slice(1, segments.length - 1);
-            const directoryHandle = await getDirectoryHandle(workspace.handle, relativeParentSegments);
-            if(directoryHandle){
+            const parentHandle = await getDirectoryHandle(workspace.handle, relativeParentSegments);
+            if(parentHandle){
                 const fileName = segments[segments.length -1];
-                const fileHandle = await directoryHandle.getFileHandle(fileName);
+                console.log("file name:", fileName);
+                const fileHandle = await parentHandle.getFileHandle(fileName);
                 if(fileHandle){
                     const file = await fileHandle.getFile();
                     console.log("path:", path);
@@ -167,10 +159,11 @@ async function writeFileContent(path: string, content: string, context?: HostReq
         const workspace = await getWorkspace(segments);
         if(workspace){
             const relativeParentSegments = segments.slice(1, segments.length - 1);
-            const directoryHandle = await getDirectoryHandle(workspace.handle, relativeParentSegments);
-            if(directoryHandle){
+            const parentHandle = await getDirectoryHandle(workspace.handle, relativeParentSegments);
+            if(parentHandle){
                 const fileName = segments[segments.length -1];
-                const fileHandle = await directoryHandle.getFileHandle(fileName);
+                console.log("file name:", fileName);
+                const fileHandle = await parentHandle.getFileHandle(fileName);
                 if(fileHandle){
                     const writable = await fileHandle.createWritable();
                     console.log("path:" + path);
