@@ -57,6 +57,11 @@ REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
 REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
 AGENT_SKILLS_DIR = ".agents/skills"
 
+class EPFAgentBackend(StateBackend):
+
+    def __init__(self):
+        super().__init__()
+
 class EPFModel:
     def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
         self.name: str = name
@@ -88,7 +93,7 @@ class EPFAgentProvider:
         self._store: BaseStore = store
         self._cache: BaseCache = cache
         routes: dict[str, BackendProtocol] = {}
-        self._backend: BackendProtocol = CompositeBackend(default=StateBackend(), routes=routes)
+        self._backend: BackendProtocol = CompositeBackend(default=EPFAgentBackend(), routes=routes)
 
     def get_checkpointer(self) -> Checkpointer:
         return self._checkpointer
