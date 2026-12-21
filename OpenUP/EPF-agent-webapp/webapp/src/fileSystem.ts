@@ -41,14 +41,16 @@ async function getDirectoryHandle(workspaceHandle: FileSystemDirectoryHandle, re
     if(relativeSegments.length == 0){
         return workspaceHandle;
     }
-    let parentHandle = workspaceHandle;
-    for(const segment in relativeSegments){
-        let childrenHandle: FileSystemDirectoryHandle | null = null;
-        for await(const [name, entry] of parentHandle.entries()){
-            if(name == segment){
+    let directoryHandle = workspaceHandle;
+    for(let i = 0; i < relativeSegments.length; i++){
+        const relativeSegment = relativeSegments[i];
+        console.log("relative path:", relativeSegment);
+        let entryHandle: FileSystemDirectoryHandle | null = null;
+        for await(const [name, entry] of directoryHandle.entries()){
+            if(name == relativeSegment){
                 switch(entry.kind){
                     case 'directory':
-                        childrenHandle = entry;
+                        entryHandle = entry;
                         break;
                     case 'file':
                         break;
@@ -56,14 +58,14 @@ async function getDirectoryHandle(workspaceHandle: FileSystemDirectoryHandle, re
                 break;
             }
         }
-        if(childrenHandle){
-            parentHandle = childrenHandle;
+        if(entryHandle){
+            directoryHandle = entryHandle;
         }
         else{
-            break;
+            return null;
         }
     }
-    return null;
+    return directoryHandle;
 }
 
 interface Workspace {
