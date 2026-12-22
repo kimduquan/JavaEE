@@ -21,7 +21,7 @@ from langchain.agents.middleware.types import (
 )
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
-from deepagents.backends.protocol import BackendProtocol, FileData, ReadResult, WriteResult
+from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileData, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
 from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware, SummarizationMiddleware
 from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
 from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPermission
@@ -84,6 +84,9 @@ from acp.http.asgi import create_asgi_app
 import uvicorn
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+from urllib.parse import SplitResult, urlencode
+import json
+from pydantic import TypeAdapter
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -144,10 +147,33 @@ class EPFAgentBackend(StateBackend):
         self._session: EPFAgentSession = session
         self._client: EPFAgentClient = client
 
-    def build_path(self, path: str) -> str:
-        if path.startswith("/"):
-            return self._session_context.cwd + path
-        return self._session_context.cwd + "/" + path
+    async def _call_fs_ext_read_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any]) -> str :
+        query = urlencode(params)
+        url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
+        response = await self._connection.read_text_file(session_id=session_id, path=url)
+        return response.content
+
+    async def _call_fs_ext_write_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any], data: str):
+        query = urlencode(params)
+        url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
+        await self._connection.write_text_file(session_id=session_id, path=url, content=data)
+
+    async def als(self, path: str) -> LsResult:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="ls",
+                    cwd=self._session_context.cwd,
+                    path=path,
+                    params={}
+                )
+                return TypeAdapter(LsResult).validate_json(result)
+            except Exception as ex:
+                return LsResult(error=ex)
+        else:
+            return await super().als(path=path)
 
     async def aread(
             self,
@@ -158,13 +184,59 @@ class EPFAgentBackend(StateBackend):
         if self._client.client_capabilities.fs.read_text_file is True:
             session_id = get_session_id()
             try:
-                path = self.build_path(path=file_path)
-                response: ReadTextFileResponse = await self._connection.read_text_file(session_id=session_id, path=path, line=offset+1, limit=limit)
-                return ReadResult(file_data=FileData(content=response.content))
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="read",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={"offset": offset, "limit": limit}
+                    )
+                return TypeAdapter(ReadResult).validate_json(result)
             except Exception as ex:
                 return ReadResult(error=ex)
         else:
             return await super().aread(file_path=file_path, offset=offset, limit=limit)
+
+    async def agrep(
+            self,
+            pattern: str,
+            path: str | None = None,
+            glob: str | None = None,
+            *,
+            max_count: int | None = None,
+        ) -> GrepResult:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="grep",
+                    cwd=self._session_context.cwd,
+                    path=path,
+                    params={"pattern": pattern, "glob": glob, "max_count": max_count}
+                    )
+                return TypeAdapter(GrepResult).validate_json(result)
+            except Exception as ex:
+                return GrepResult(error=ex)
+        else:
+            return await super().agrep(pattern=pattern, path=path, glob=glob, max_count=max_count)
+
+    async def aglob(self, pattern: str, path: str | None = None) -> GlobResult:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="glob",
+                    cwd=self._session_context.cwd,
+                    path=path,
+                    params={"pattern": pattern}
+                )
+                return TypeAdapter(GlobResult).validate_json(result)
+            except Exception as ex:
+                return GlobResult(error=ex)
+        else:
+            return await super().aglob(pattern=pattern, path=path)
 
     async def awrite(
             self,
@@ -174,13 +246,61 @@ class EPFAgentBackend(StateBackend):
         if self._client.client_capabilities.fs.write_text_file is True:
             session_id = get_session_id()
             try:
-                path = self.build_path(path=file_path)
-                await self._connection.write_text_file(session_id=session_id, path=path, content=content)
+                await self._call_fs_ext_write_method(
+                    session_id=session_id,
+                    method="write",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={},
+                    data=content
+                    )
                 return WriteResult(path=file_path)
             except Exception as ex:
                 return WriteResult(error=ex)
         else:
             return await super().awrite(file_path=file_path, content=content)
+
+    async def aedit(
+            self,
+            file_path: str,
+            old_string: str,
+            new_string: str,
+            replace_all: bool = False,  # noqa: FBT001, FBT002
+        ) -> EditResult:
+        if self._client.client_capabilities.fs.write_text_file is True:
+            session_id = get_session_id()
+            try:
+                await self._call_fs_ext_write_method(
+                    session_id=session_id,
+                    method="edit",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={"replace_all": replace_all},
+                    data=json.dumps({"old_string": old_string, "new_string": new_string})
+                )
+                return EditResult(path=file_path)
+            except Exception as ex:
+                return EditResult(error=ex)
+        else:
+            return await super().aedit(file_path=file_path, old_string=old_string, new_string=new_string, replace_all=replace_all)
+
+    async def adelete(self, file_path: str) -> DeleteResult:
+        if self._client.client_capabilities.fs.write_text_file is True:
+            session_id = get_session_id()
+            try:
+                await self._call_fs_ext_write_method(
+                    session_id=session_id,
+                    method="delete",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={},
+                    data=""
+                )
+                return DeleteResult(path=file_path)
+            except Exception as ex:
+                return DeleteResult(error=ex)
+        else:
+            return super().adelete(file_path=file_path)
 
 class EPFModel:
     def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
@@ -375,7 +495,7 @@ AGENT = "agent"
 
 SERVERS: list[uvicorn.Server] = []
 AGENT_INFO: Implementation = Implementation(
-    name=os.environ.get("AGENT_NAME", "EPF-agent"), 
+    name=os.environ.get("AGENT_NAME", "EPF-agent"),
     title=os.environ.get("AGENT_TITLE", "EPF Agent"),
     version=os.environ.get("AGENT_VERSION", "1.0.0")
     )
