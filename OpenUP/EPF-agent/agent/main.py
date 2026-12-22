@@ -110,12 +110,44 @@ def get_session_id() -> str:
 def set_session_id(session_id: str):
     SESSION_ID.set(session_id)
 
+class EPFAgentSession:
+    cwd: str
+    session_id: str
+    mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None = None
+    additional_directories: list[str] | None = None
+    system_prompt: SystemPrompt | None = None
+    config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None
+
+    def __init__(self, cwd: str, session_id: str, mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None, additional_directories: list[str] | None, system_prompt: SystemPrompt | None, config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None):
+        self.cwd = cwd
+        self.session_id = session_id
+        self.mcp_servers = mcp_servers
+        self.additional_directories = additional_directories
+        self.config_options = config_options
+
+class EPFAgentClient:
+    protocol_version: int
+    client_capabilities: ClientCapabilities | None = None
+    client_info: Implementation | None = None
+
+    def __init__(self, protocol_version: int, client_capabilities: ClientCapabilities | None, client_info: Implementation | None):
+        self.protocol_version = protocol_version
+        self.client_capabilities = client_capabilities
+        self.client_info = client_info
+
 class EPFAgentBackend(StateBackend):
 
-    def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext):
+    def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient):
         super().__init__()
         self._connection: AgentSideConnection = connection
         self._session_context: AgentSessionContext = session_context
+        self._session: EPFAgentSession = session
+        self._client: EPFAgentClient = client
+
+    def build_path(self, path: str) -> str:
+        if path.startswith("/"):
+            return self._session_context.cwd + path
+        return self._session_context.cwd + "/" + path
 
     async def aread(
             self,
@@ -123,24 +155,32 @@ class EPFAgentBackend(StateBackend):
             offset: int = 0,
             limit: int = 2000,
         ) -> ReadResult:
-        session_id = get_session_id()
-        try:
-            response: ReadTextFileResponse = await self._connection.read_text_file(session_id=session_id, path=file_path, line=offset+1, limit=limit)
-            return ReadResult(file_data=FileData(content=response.content))
-        except Exception as ex:
-            return ReadResult(error=ex)
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                path = self.build_path(path=file_path)
+                response: ReadTextFileResponse = await self._connection.read_text_file(session_id=session_id, path=path, line=offset+1, limit=limit)
+                return ReadResult(file_data=FileData(content=response.content))
+            except Exception as ex:
+                return ReadResult(error=ex)
+        else:
+            return await super().aread(file_path=file_path, offset=offset, limit=limit)
 
     async def awrite(
             self,
             file_path: str,
             content: str,
         ) -> WriteResult:
-        session_id = get_session_id()
-        try:
-            await self._connection.write_text_file(session_id=session_id, path=file_path, content=content)
-            return WriteResult(path=file_path)
-        except Exception as ex:
-            return WriteResult(error=ex)
+        if self._client.client_capabilities.fs.write_text_file is True:
+            session_id = get_session_id()
+            try:
+                path = self.build_path(path=file_path)
+                await self._connection.write_text_file(session_id=session_id, path=path, content=content)
+                return WriteResult(path=file_path)
+            except Exception as ex:
+                return WriteResult(error=ex)
+        else:
+            return await super().awrite(file_path=file_path, content=content)
 
 class EPFModel:
     def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
@@ -182,8 +222,8 @@ class EPFAgentProvider:
     def get_cache(self) -> BaseCache:
         return self._cache
 
-    def get_backend(self, connection: AgentSideConnection, session_context: AgentSessionContext) -> BackendProtocol:
-        return CompositeBackend(default=EPFAgentBackend(connection=connection, session_context=session_context), routes={})
+    def get_backend(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> BackendProtocol:
+        return CompositeBackend(default=EPFAgentBackend(connection=connection, session_context=session_context, session=session, client=client), routes={})
 
 class EPFAgent:
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
@@ -248,13 +288,13 @@ class EPFAgent:
     def get_provider(self) -> EPFAgentProvider:
         return self._provider
 
-    def create_session(self, connection: AgentSideConnection, session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+    def create_session(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
         model: BaseChatModel = self.get_model(session_context.model)
         tools: list[BaseTool] = self.get_tools()
         system_prompt = self.get_system_prompt()
         subagents = self.create_sub_agents(session_context=session_context)
         provider: EPFAgentProvider = self.get_provider()
-        backend: BackendProtocol = provider.get_backend(connection=connection, session_context=session_context)
+        backend: BackendProtocol = provider.get_backend(connection=connection, session_context=session_context, session=session, client=client)
         #skill_sources: list[SkillSource] = []
         memory: list[str] = self.get_memory(session_context=session_context)
         interrupt_on: InterruptOnConfig = self.get_interrupt_on()
@@ -393,6 +433,9 @@ class EPFAgentServer(Agent):
         self._agents: List[EPFAgent] = []
         for agent in agents:
             self._agents.append(agent)
+        self._client: EPFAgentClient = None
+        self._sessions: dict[str, EPFAgentSession] = {}
+        self._new_session: EPFAgentSession = None
 
     def _get_agent(self, session_context: AgentSessionContext) -> EPFAgent:
         for agent in self._agents:
@@ -416,11 +459,12 @@ class EPFAgentServer(Agent):
 
     def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
         agent = self._get_agent(session_context=session_context)
-        return agent.create_session(connection=self._connection, session_context=session_context)
+        return agent.create_session(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
 
     async def delete_session(self, session_id: str, **kwargs: Any) -> DeleteSessionResponse:
         set_session_id(session_id=session_id)
-        return await self._acp_agent.delete_session(session_id=session_id, kwargs=kwargs)
+        response = await self._acp_agent.delete_session(session_id=session_id, kwargs=kwargs)
+        self._sessions.pop(session_id)
 
     async def archive_session(self, session_id: str, **kwargs: Any) -> ArchiveSessionResponse:
         set_session_id(session_id=session_id)
@@ -483,7 +527,9 @@ class EPFAgentServer(Agent):
         client_info: Implementation | None = None,
         **kwargs: Any,
     ) -> InitializeResponse:
-        return await self._acp_agent.initialize(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info, kwargs=kwargs)
+        response = await self._acp_agent.initialize(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info, kwargs=kwargs)
+        self._client = EPFAgentClient(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info)
+        return response
 
     async def new_session(
         self,
@@ -494,8 +540,10 @@ class EPFAgentServer(Agent):
         config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None,
         **kwargs: Any,
     ) -> NewSessionResponse:
+        self._new_session = EPFAgentSession(cwd=cwd, session_id="", mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options)
         response = await self._acp_agent.new_session(cwd=cwd, additional_directories=additional_directories, mcp_servers=mcp_servers, system_prompt=system_prompt, config_options=config_options, kwargs=kwargs)
         set_session_id(session_id=response.session_id)
+        self._sessions[response.session_id] = EPFAgentSession(cwd=cwd, session_id=response.session_id, mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options)
         return response
 
     async def load_session(
@@ -509,6 +557,7 @@ class EPFAgentServer(Agent):
         **kwargs: Any,
     ) -> LoadSessionResponse | None:
         set_session_id(session_id=session_id)
+        self._sessions[session_id] = EPFAgentSession(cwd=cwd, session_id=session_id, mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options)
         return await self._acp_agent.load_session(cwd=cwd, session_id=session_id, mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options, kwargs=kwargs)
 
     async def list_sessions(
@@ -596,12 +645,12 @@ class EPFAgentServer(Agent):
 
 class EPFAgentFactory:
     def __init__(self,
-                 mcp: MCPAdapter, 
-                 provider: EPFAgentProvider, 
-                 tools: list[BaseTool], 
-                 skills: list[Skill], 
-                 prompts: list[Prompt], 
-                 prompt_results: dict[str, GetPromptResult]):
+        mcp: MCPAdapter,
+        provider: EPFAgentProvider,
+        tools: list[BaseTool],
+        skills: list[Skill],
+        prompts: list[Prompt],
+        prompt_results: dict[str, GetPromptResult]):
         self._mcp: MCPAdapter = mcp
         self._provider = provider
         self._tools: list[BaseTool] = tools
