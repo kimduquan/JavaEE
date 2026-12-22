@@ -374,6 +374,11 @@ SUPERVISOR_AGENT = "supervisor"
 AGENT = "agent"
 
 SERVERS: list[uvicorn.Server] = []
+AGENT_INFO: Implementation = Implementation(
+    name=os.environ.get("AGENT_NAME", "EPF-agent"), 
+    title=os.environ.get("AGENT_TITLE", "EPF Agent"),
+    version=os.environ.get("AGENT_VERSION", "1.0.0")
+    )
 
 def get_agent_models() -> list[dict[str, str]]:
     agent_models: list[dict[str, str]] = []
@@ -529,6 +534,7 @@ class EPFAgentServer(Agent):
     ) -> InitializeResponse:
         response = await self._acp_agent.initialize(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info, kwargs=kwargs)
         self._client = EPFAgentClient(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info)
+        response.agent_info = AGENT_INFO
         return response
 
     async def new_session(
