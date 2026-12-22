@@ -48,7 +48,6 @@ const builtinAgents: AgentConfig[] =
       name: 'Built-in Agent',
       protocol: 'v1',
       transport: { type: 'websocket', url: AGENT_URL },
-      clientInfo: { name: 'Built-in Agent', version: '1.0.0' }
     }];
 
 function AppInner() {
