@@ -82,6 +82,9 @@ from acp.schema import (
 )
 from contextvars import ContextVar
 from acp.http.asgi import create_asgi_app
+import uvicorn
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -330,6 +333,8 @@ SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 AGENT_TYPE = "type"
 SUPERVISOR_AGENT = "supervisor"
 AGENT = "agent"
+
+SERVERS: list[uvicorn.Server] = []
 
 def get_agent_models() -> list[dict[str, str]]:
     agent_models: list[dict[str, str]] = []
@@ -679,9 +684,22 @@ async def create_agent_factory(mcp: MCPAdapter, provider: EPFAgentProvider) -> E
         prompt_results[prompt.name] = prompt_result
     return EPFAgentFactory(mcp=mcp, provider=provider, tools=tools, skills=skills, prompts=prompts, prompt_results=prompt_results)
 
-async def serve_agent_server(agent_factory: EPFAgentFactory) -> None:
-    server = await serve_acp(to_agent=agent_factory.create_agent_connection, host=HOST, port=int(PORT))
-    await server.serve_forever()
+async def health_check(request: Request) -> JSONResponse:
+    if len(SERVERS) > 0:
+        for server in SERVERS:
+            if not server.started:
+                return JSONResponse({"status": "down"}, status_code=500)
+        return JSONResponse({"status": "up"}, status_code=200)
+    return JSONResponse({"status": "down"}, status_code=500)
+
+async def serve_agent_server(agent_factory: EPFAgentFactory):
+    app = create_asgi_app(agent_factory=agent_factory.create_agent_connection)
+    app.add_route(path="/healthz", route=health_check, methods=["GET"], name="healthz", include_in_schema=False)
+    config = uvicorn.Config(app=app, host=HOST, port=int(PORT))
+    config.load_app()
+    server = uvicorn.Server(config=config)
+    SERVERS.append(server)
+    await server.serve()
 
 async def main() -> None:
     async with MCPAdapter(MCP_SERVER_URL) as mcp:
