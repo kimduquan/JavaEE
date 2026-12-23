@@ -9,9 +9,6 @@
   </parent>
   <artifactId>EPF-workflow-v1</artifactId>
   <name>Eclipse Process Framework Workflow</name>
-  <properties>
-    <maven.compiler.release>21</maven.compiler.release>
-  </properties>
   <dependencyManagement>
 	    <dependencies>
 	        <dependency>
@@ -37,13 +34,17 @@
       <artifactId>quarkus-narayana-lra</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-rest-jackson</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-rest-client</artifactId>
-    </dependency>
+		<groupId>io.quarkus</groupId>
+		<artifactId>quarkus-resteasy-jackson</artifactId>
+	</dependency>
+	<dependency>
+		<groupId>io.quarkus</groupId>
+		<artifactId>quarkus-resteasy-client-jackson</artifactId>
+	</dependency>
+	<dependency>
+		<groupId>io.quarkus</groupId>
+		<artifactId>quarkus-resteasy-client</artifactId>
+	</dependency>
     <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-smallrye-fault-tolerance</artifactId>
@@ -100,15 +101,14 @@
         <groupId>org.apache.camel.quarkus</groupId>
         <artifactId>camel-quarkus-rest-openapi</artifactId>
     </dependency>
+    <dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-opentelemetry</artifactId>
+	</dependency>
 	
 	<dependency>
         <groupId>openup</groupId>
         <artifactId>EPF-workflow-schema-v1</artifactId>
-        <version>${project.version}</version>
-    </dependency>
-    <dependency>
-        <groupId>openup</groupId>
-        <artifactId>EPF-workflow-task-schema</artifactId>
         <version>${project.version}</version>
     </dependency>
     <dependency>
@@ -135,6 +135,11 @@
     <dependency>
     	<groupId>openup</groupId>
     	<artifactId>EPF-json-utility-ext</artifactId>
+    	<version>${project.version}</version>
+    </dependency>
+    <dependency>
+    	<groupId>openup</groupId>
+    	<artifactId>EPF-workflow-utility</artifactId>
     	<version>${project.version}</version>
     </dependency>
   </dependencies>

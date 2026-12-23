@@ -10,9 +10,6 @@
   </parent>
   <artifactId>EPF-cache</artifactId>
   <name>Eclipse Process Framework Cache</name>
-  <properties>
-    <maven.compiler.release>21</maven.compiler.release>
-  </properties>
   <dependencies>
     <dependency>
       <groupId>io.quarkus</groupId>
@@ -38,14 +35,9 @@
 		<groupId>io.quarkiverse.helm</groupId>
 		<artifactId>quarkus-helm</artifactId>
 	</dependency>
-
 	<dependency>
-		<groupId>com.hazelcast</groupId>
-		<artifactId>hazelcast</artifactId>
-	</dependency>
-	<dependency>
-	    <groupId>javax.cache</groupId>
-	    <artifactId>cache-api</artifactId>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-opentelemetry</artifactId>
 	</dependency>
 		
 	<dependency>

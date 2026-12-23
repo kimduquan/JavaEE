@@ -1,0 +1,20 @@
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotContent
+metadata:
+  annotations:
+    snapshot.storage.kubernetes.io/deletion-secret-name: rook-csi-cephfs-provisioner-epf-cluster-ceph-filesystem
+    snapshot.storage.kubernetes.io/deletion-secret-namespace: rook-ceph
+  name: gitea-shared-storage
+spec:
+  deletionPolicy: Retain
+  driver: rook-ceph.cephfs.csi.ceph.com
+  source:
+    snapshotHandle: 0001-0009-rook-ceph-0000000000000001-e2e852b7-6755-44d6-b68c-ef8989623b7a
+  sourceVolumeMode: Filesystem
+  volumeSnapshotClassName: csi-cephfsplugin-snapclass
+  volumeSnapshotRef:
+    apiVersion: snapshot.storage.k8s.io/v1
+    kind: VolumeSnapshot
+    name: gitea-shared-storage
+    namespace: default

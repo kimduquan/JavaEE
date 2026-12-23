@@ -1,0 +1,4 @@
+---
+app:
+  envs:
+    FRP_SERVER_PORT: "17002"

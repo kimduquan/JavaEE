@@ -9,9 +9,6 @@
   </parent>
   <artifactId>EPF-event</artifactId>
   <name>Eclipse Process Framework Event</name>
-  <properties>
-    <maven.compiler.release>21</maven.compiler.release>
-  </properties>
   <dependencies>
 	<dependency>
       <groupId>io.quarkus</groupId>
@@ -26,13 +23,17 @@
       <artifactId>quarkus-narayana-lra</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-rest-jackson</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-rest-client</artifactId>
-    </dependency>
+		<groupId>io.quarkus</groupId>
+		<artifactId>quarkus-resteasy-jackson</artifactId>
+	</dependency>
+	<dependency>
+		<groupId>io.quarkus</groupId>
+		<artifactId>quarkus-resteasy-client-jackson</artifactId>
+	</dependency>
+	<dependency>
+		<groupId>io.quarkus</groupId>
+		<artifactId>quarkus-resteasy-client</artifactId>
+	</dependency>
     <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-messaging-kafka</artifactId>
@@ -47,7 +48,7 @@
 	</dependency>
 	<dependency>
 	    <groupId>io.quarkiverse.jnosql</groupId>
-	    <artifactId>quarkus-jnosql-hazelcast</artifactId>
+	    <artifactId>quarkus-jnosql-neo4j</artifactId>
 	</dependency>
     <dependency>
       <groupId>io.quarkus</groupId>
@@ -65,15 +66,14 @@
 		<groupId>io.quarkiverse.helm</groupId>
 		<artifactId>quarkus-helm</artifactId>
 	</dependency>
+	<dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-opentelemetry</artifactId>
+	</dependency>
 	
 	<dependency>
 	    <groupId>org.eclipse.jnosql.mapping</groupId>
 	    <artifactId>jnosql-mapping-reflection</artifactId>
-	</dependency>
-	<dependency>
-		<groupId>com.hazelcast</groupId>
-		<artifactId>hazelcast</artifactId>
-		<version>5.2.5</version>
 	</dependency>
 	
 	<dependency>

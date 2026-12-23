@@ -1,14 +1,11 @@
 package epf.gateway.query;
 
-import java.io.InputStream;
 import java.util.List;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HEAD;
-import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -18,7 +15,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.PathSegment;
 import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import epf.gateway.Application;
@@ -32,22 +28,19 @@ public class Query {
 
 	@Inject
     transient Application request;
-    
-    @Inject
-    transient JsonWebToken jwt;
 	
 	@GET
-    @Path(Naming.Query.Client.ENTITY_PATH)
+    @Path("entity/{schema}/{entity}/{id}")
 	@Produces(MediaType.APPLICATION_JSON)
     @RunOnVirtualThread
     public Response getEntity(
-    		@Context final SecurityContext context,
+    		@Context final JsonWebToken jwt,
             @Context final HttpHeaders headers, 
             @Context final UriInfo uriInfo,
             @Context final Request req,
-            @PathParam(Naming.Query.Client.SCHEMA) final String schema,
-            @PathParam(Naming.Query.Client.ENTITY) final String entity,
-            @PathParam(Naming.Query.Client.ID) final String entityId) throws Exception {
+            @PathParam(Naming.SCHEMA) final String schema,
+            @PathParam(Naming.Query.ENTITY) final String entity,
+            @PathParam(Naming.Query.ID) final String entityId) throws Exception {
     	return request.buildRequest(Naming.QUERY, jwt, headers, uriInfo, req, null);
     }
 	
@@ -55,28 +48,14 @@ public class Query {
 	@Path("entity/{schema}/{entity}")
     @RunOnVirtualThread
 	public Response countEntity(
-			@Context final SecurityContext context,
+			@Context final JsonWebToken jwt,
             @Context final HttpHeaders headers, 
             @Context final UriInfo uriInfo,
             @Context final Request req,
-            @PathParam(Naming.Query.Client.SCHEMA) final String schema,
-            @PathParam(Naming.Query.Client.ENTITY) final String entity
+            @PathParam(Naming.SCHEMA) final String schema,
+            @PathParam(Naming.Query.ENTITY) final String entity
             ) throws Exception {
     	return request.buildRequest(Naming.QUERY, jwt, headers, uriInfo, req, null);
-    }
-	
-	@PATCH
-    @Path(Naming.Query.Client.ENTITY)
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    @RunOnVirtualThread
-	public Response fetchEntities(
-			@Context final SecurityContext context,
-            @Context final HttpHeaders headers, 
-            @Context final UriInfo uriInfo,
-            @Context final Request req,
-            final InputStream body) throws Exception {
-    	return request.buildRequest(Naming.QUERY, jwt, headers, uriInfo, req, body);
     }
 	
 	@GET
@@ -85,14 +64,14 @@ public class Query {
     @RunOnVirtualThread
 	public Response executeQuery(
     		@Context 
-    		final SecurityContext context,
+    		final JsonWebToken jwt,
             @Context 
             final HttpHeaders headers, 
             @Context 
             final UriInfo uriInfo,
             @Context 
             final Request req,
-    		@PathParam(Naming.Query.Client.SCHEMA)
+    		@PathParam(Naming.SCHEMA)
             final String schema,
             @PathParam("criteria")
             final List<PathSegment> paths) throws Exception {
@@ -104,14 +83,14 @@ public class Query {
     @RunOnVirtualThread
 	public Response executeCountQuery(
 			@Context 
-			final SecurityContext context,
+			final JsonWebToken jwt,
             @Context 
             final HttpHeaders headers, 
             @Context 
             final UriInfo uriInfo,
             @Context 
             final Request req,
-    		@PathParam(Naming.Query.Client.SCHEMA)
+    		@PathParam(Naming.SCHEMA)
             final String schema,
             @PathParam("criteria")
             final List<PathSegment> paths) throws Exception {
@@ -123,7 +102,7 @@ public class Query {
 	@Produces(MediaType.APPLICATION_JSON)
     @RunOnVirtualThread
     public Response search(
-    		@Context final SecurityContext context,
+    		@Context final JsonWebToken jwt,
             @Context final HttpHeaders headers, 
             @Context final UriInfo uriInfo,
             @Context final Request req) throws Exception {
@@ -134,7 +113,7 @@ public class Query {
 	@Path(Naming.Query.SEARCH)
     @RunOnVirtualThread
 	public Response count(
-    		@Context final SecurityContext context,
+    		@Context final JsonWebToken jwt,
             @Context final HttpHeaders headers, 
             @Context final UriInfo uriInfo,
             @Context final Request req) throws Exception {

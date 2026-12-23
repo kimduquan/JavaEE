@@ -21,7 +21,7 @@
       </dependency>
       <dependency>
         <groupId>org.jboss.narayana</groupId>
-        <artifactId>narayana-bom</artifactId>
+        <artifactId>main-dependency-management</artifactId>
         <version>${narayana.version}</version>
         <type>pom</type>
         <scope>import</scope>
@@ -29,7 +29,7 @@
     </dependencies>
   </dependencyManagement>
   <dependencies>
-	<dependency>
+    <dependency>
       <groupId>org.jboss.narayana.lra</groupId>
       <artifactId>lra-coordinator-jar</artifactId>
     </dependency>
@@ -47,10 +47,6 @@
     </dependency>
     <dependency>
       <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-smallrye-openapi</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>io.quarkus</groupId>
       <artifactId>quarkus-smallrye-fault-tolerance</artifactId>
     </dependency>
 	<dependency>
@@ -64,6 +60,10 @@
 	<dependency>
 		<groupId>io.quarkiverse.helm</groupId>
 		<artifactId>quarkus-helm</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-opentelemetry</artifactId>
 	</dependency>
   </dependencies>
 </project>

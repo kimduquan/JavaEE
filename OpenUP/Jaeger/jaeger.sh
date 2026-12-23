@@ -1,7 +1,5 @@
-kubectl delete -f ./jaeger.yaml
-kubectl wait pod --for condition=ready=false -l app.kubernetes.io/name=jaeger
-kubectl wait --for=delete -f ./jaeger.yaml
-
-kubectl apply -f ./jaeger.yaml
-kubectl wait deployment --for condition=available jaeger --timeout=300s
-kubectl wait pod --for condition=ready -l app.kubernetes.io/name=jaeger --timeout=300s
+. ../env.sh ../
+../registry.sh docker.io "jaegertracing/jaeger:2.23.0"
+$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG repo add jaegertracing https://jaegertracing.github.io/helm-charts --force-update
+$helm --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG upgrade --install jaeger jaegertracing/jaeger --version 4.20.1 -f values-jaeger.yaml --wait \
+	--set "global.imageRegistry=$EPF_CLUSTER_IMAGE_REGISTRY"

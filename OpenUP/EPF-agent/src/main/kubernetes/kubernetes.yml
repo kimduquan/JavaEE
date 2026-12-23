@@ -1,0 +1,76 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: epf-agent
+spec:
+  hostnames:
+    - ${hosts.prod}
+    - ${hosts.stage}
+    - ${hosts.dev}
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: epf
+  rules:
+    - backendRefs:
+        - group: ""
+          kind: Service
+          name: epf-agent
+          port: 8123
+          weight: 1
+      filters:
+        - requestHeaderModifier:
+            set:
+              - name: X-Envoy-Decorator-Operation
+                value: epf-agent.default.svc.cluster.local:8123
+          type: RequestHeaderModifier
+      matches:
+        - path:
+            type: PathPrefix
+            value: /
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: epf-agent
+spec:
+  scaleTargetRef:
+    name: epf-agent
+  minReplicaCount: 1
+  maxReplicaCount: ${scale.max}
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: "http://prometheus-server.prometheus.svc.cluster.local"
+        query: "sum(rate(envoy_cluster_external_upstream_rq{envoy_cluster_name='default/cilium-gateway-epf-gateway/default_epf-agent_8123'}[1m])) or vector(0)"
+        threshold: '100'
+---
+#apiVersion: elasti.truefoundry.com/v1alpha1
+#kind: ElastiService
+#metadata:
+#  name: epf-agent
+#spec:
+#  service: epf-agent
+#  minTargetReplicas: 1
+#  scaleTargetRef:
+#    apiVersion: "apps/v1"
+#    kind: Deployment
+#    name: epf-agent
+#  triggers:
+#    - type: prometheus
+#      metadata:
+#        query: "sum(rate(envoy_cluster_external_upstream_rq{envoy_cluster_name='default/cilium-gateway-epf-gateway/default_epf-agent_8123'}[1m])) or vector(0)"
+#        serverAddress: "http://prometheus-server.prometheus.svc.cluster.local"
+#        threshold: "0.01"
+#        uptimeFilter: "job='prometheus'"
+#  autoscaler:
+#    name: epf-agent
+#    type: keda
+#  probeResponse:
+#    - method: GET
+#      path:
+#        type: Exact
+#        value: /healthz
+#      response:
+#        status: 200
+#        body: 'OK'

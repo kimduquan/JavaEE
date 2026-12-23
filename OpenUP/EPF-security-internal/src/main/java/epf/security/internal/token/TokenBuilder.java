@@ -52,7 +52,6 @@ public class TokenBuilder {
 	    jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.RSA_USING_SHA256);
 		jws.setPayload(claims.toJson());
 	    jws.setKey(privateKey);
-	    privateKey.getAlgorithm();
 	    try {
 			final String jwt = jws.getCompactSerialization();
 		    token.setRawToken(jwt);
@@ -79,7 +78,7 @@ public class TokenBuilder {
     public static Map<String, Object> buildClaims(final Map<String, Object> claims, final Optional<String> tenant){
     	final Map<String, Object> newClaims = new HashMap<>(claims);
     	if(tenant.isPresent()) {
-        	newClaims.put(Naming.Management.TENANT, tenant);
+        	newClaims.put(Naming.Management.ORGANIZATION, tenant);
     	}
     	return newClaims;
     }

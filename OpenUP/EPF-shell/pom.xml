@@ -10,9 +10,6 @@
   </parent>
   <artifactId>EPF-shell</artifactId>
   <name>Eclipse Process Framework Shell</name>
-  <properties>
-    <maven.compiler.release>21</maven.compiler.release>
-  </properties>
   <dependencies>
     <dependency>
       <groupId>io.quarkus</groupId>
@@ -39,9 +36,17 @@
       <artifactId>quarkus-arc</artifactId>
     </dependency>
     <dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-jdbc-postgresql</artifactId>
+	</dependency>
+    <dependency>
       <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-jdbc-h2</artifactId>
+      <artifactId>quarkus-hibernate-orm</artifactId>
     </dependency>
+    <dependency>
+	  <groupId>io.quarkus</groupId>
+	  <artifactId>quarkus-smallrye-jwt-build</artifactId>
+	</dependency>
     
     <dependency>
         <groupId>openup</groupId>
@@ -55,24 +60,55 @@
     </dependency>
     <dependency>
         <groupId>openup</groupId>
-        <artifactId>EPF-logging-utility</artifactId>
+        <artifactId>EPF-file-utility</artifactId>
         <version>${project.version}</version>
     </dependency>
     <dependency>
         <groupId>openup</groupId>
-        <artifactId>EPF-file-utility</artifactId>
+        <artifactId>EPF-client-internal</artifactId>
+        <version>${project.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>openup</groupId>
+        <artifactId>EPF-logging-utility</artifactId>
         <version>${project.version}</version>
     </dependency>
     
     <dependency>
         <groupId>openup</groupId>
-        <artifactId>EPF-security-schema</artifactId>
+        <artifactId>EPF-mail-client</artifactId>
         <version>${project.version}</version>
     </dependency>
     <dependency>
         <groupId>openup</groupId>
-        <artifactId>EPF-mail-client</artifactId>
+        <artifactId>EPF-file-client</artifactId>
         <version>${project.version}</version>
     </dependency>
+    
+    <dependency>
+		<groupId>openup</groupId>
+		<artifactId>EPF-schema-utility</artifactId>
+		<version>${project.version}</version>
+	</dependency>
+    <dependency>
+		<groupId>openup</groupId>
+		<artifactId>EPF-delivery-processes-schema</artifactId>
+		<version>${project.version}</version>
+	</dependency>
+	<dependency>
+		<groupId>openup</groupId>
+		<artifactId>EPF-roles-schema</artifactId>
+		<version>${project.version}</version>
+	</dependency>
+	<dependency>
+		<groupId>openup</groupId>
+		<artifactId>EPF-tasks-schema</artifactId>
+		<version>${project.version}</version>
+	</dependency>
+	<dependency>
+		<groupId>openup</groupId>
+		<artifactId>EPF-work-products-schema</artifactId>
+		<version>${project.version}</version>
+	</dependency>
   </dependencies>
 </project>

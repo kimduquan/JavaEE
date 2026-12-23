@@ -11,16 +11,20 @@ public class EntityEvent implements Serializable {
 	
 	private Long time;
 	
-	private String tenant;
+	private String organization;
 	
 	private String schema;
+	
+	private String name;
+	
+	private String id;
 	
 	@JsonbTypeAdapter(Adapter.class)
 	private Object entity;
 	
 	@Override
 	public String toString() {
-		return String.format("[%dms]%s/%s", Instant.now().toEpochMilli() - time, getClass().getName(), entity);
+		return String.format("[%dms]%s/%s/%s", Instant.now().toEpochMilli() - time, schema, name, entity);
 	}
 
 	public Object getEntity() {
@@ -39,19 +43,35 @@ public class EntityEvent implements Serializable {
 		this.time = time;
 	}
 
-	public String getTenant() {
-		return tenant;
-	}
-
-	public void setTenant(final String tenant) {
-		this.tenant = tenant;
-	}
-
 	public String getSchema() {
 		return schema;
 	}
 
 	public void setSchema(final String schema) {
 		this.schema = schema;
+	}
+
+	public String getName() {
+		return name;
+	}
+
+	public void setName(final String name) {
+		this.name = name;
+	}
+
+	public String getOrganization() {
+		return organization;
+	}
+
+	public void setOrganization(final String organization) {
+		this.organization = organization;
+	}
+
+	public String getId() {
+		return id;
+	}
+
+	public void setId(final String id) {
+		this.id = id;
 	}
 }

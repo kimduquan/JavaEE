@@ -3,51 +3,33 @@ package epf.query;
 import java.util.logging.Logger;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.health.HealthCheck;
-import org.eclipse.microprofile.health.HealthCheckResponse;
-import org.eclipse.microprofile.health.Readiness;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 import epf.naming.Naming;
-import epf.query.internal.EntityCache;
-import epf.query.internal.QueryCache;
-import epf.query.persistence.EntityPersistence;
+import epf.query.cache.PersistenceCache;
 import epf.schema.utility.EntityEvent;
+import epf.schema.utility.PostPersist;
+import epf.schema.utility.PostRemove;
+import epf.schema.utility.PostUpdate;
 import epf.util.logging.LogManager;
-import io.smallrye.reactive.messaging.annotations.Blocking;
+import io.smallrye.common.annotation.RunOnVirtualThread;
 
 @ApplicationScoped
-@Readiness
-public class Listener implements HealthCheck {
+public class Listener {
 	
 	private transient static final Logger LOGGER = LogManager.getLogger(Listener.class.getName());
 	
-	@Inject @Readiness
-	transient EntityCache entityCache;
+	@Inject
+	transient PersistenceCache persistenceCache;
 	
-	@Inject @Readiness
-	transient QueryCache queryCache;
-	
-	@Inject @Readiness
-	transient EntityPersistence persistence;
-
-	@Override
-	public HealthCheckResponse call() {
-		return HealthCheckResponse.up("EPF-query-listener");
-	}
-	
-	@Incoming(Naming.Persistence.ENTITY_LISTENERS)
-	@Blocking
-	public void postEvent(final EntityEvent event) {
-		if(event != null) {
-			LOGGER.info("[Listener.postEvent]" + event.toString());
-			accept(event);
-			LOGGER.info("[Listener.accept]" + event.toString());
+	@Incoming(Naming.Persistence.PERSISTENCE_EVENT)
+	@RunOnVirtualThread
+	public void postEvent(final EntityEvent event) throws Exception {
+		LOGGER.info("[Listener.postEvent]" + event.toString());
+		if(event instanceof PostRemove || event instanceof PostUpdate) {
+			persistenceCache.clearEntity(event.getOrganization(), event.getSchema(), event.getName(), event.getId());
 		}
-	}
-	
-	private void accept(final EntityEvent event) {
-		persistence.accept(event);
-		entityCache.accept(event);
-		queryCache.accept(event);
+		if(event instanceof PostPersist || event instanceof PostRemove) {
+			persistenceCache.clearEntityCount(event.getOrganization(), event.getSchema(), event.getName());
+		}
 	}
 }

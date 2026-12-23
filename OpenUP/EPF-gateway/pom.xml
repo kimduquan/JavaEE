@@ -10,9 +10,6 @@
   </parent>
   <artifactId>EPF-gateway</artifactId>
   <name>Eclipse Process Framework Gateway</name>
-  <properties>
-    <maven.compiler.release>21</maven.compiler.release>
-  </properties>
   <dependencies>
   	<dependency>
       <groupId>io.quarkus</groupId>
@@ -66,6 +63,23 @@
 	    <groupId>io.quarkus</groupId>
 	    <artifactId>quarkus-smallrye-openapi</artifactId>
 	</dependency>
+	<dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-opentelemetry</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-grpc</artifactId>
+	</dependency>
+	
+	<dependency>
+	    <groupId>dev.openfeature</groupId>
+	    <artifactId>sdk</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>dev.openfeature.contrib.providers</groupId>
+	    <artifactId>env-var</artifactId>
+	</dependency>
 
     <dependency>
         <groupId>openup</groupId>
@@ -80,6 +94,11 @@
     <dependency>
         <groupId>openup</groupId>
         <artifactId>EPF-logging-utility</artifactId>
+        <version>${project.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>openup</groupId>
+        <artifactId>EPF-management-utility</artifactId>
         <version>${project.version}</version>
     </dependency>
     <dependency>

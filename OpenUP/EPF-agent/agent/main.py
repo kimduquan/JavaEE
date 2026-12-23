@@ -1,0 +1,891 @@
+import asyncio
+import os
+from typing import Any, List, Literal
+from dataclasses import dataclass
+from typing import Optional
+from acp import Agent, Client
+from deepagents.backends import CompositeBackend, StateBackend
+from fastmcp import Skill
+from langchain_core.language_models import BaseChatModel
+from langchain_litellm.chat_models.litellm import ChatLiteLLM
+from langgraph.cache.redis import RedisCache
+from langgraph.graph.state import Checkpointer, CompiledStateGraph, dataclass
+from langgraph.store.base import BaseStore
+from langchain_core.tools import BaseTool
+from langchain_core.messages import SystemMessage
+from langchain.agents.middleware.types import (
+    AgentMiddleware,
+    AgentState,
+    InputAgentState,
+    OutputAgentState
+)
+from langgraph.cache.base import BaseCache
+from langchain.agents.structured_output import AutoStrategy, ResponseFormat
+from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileData, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
+from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware, SummarizationMiddleware
+from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
+from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPermission
+from deepagents.middleware.skills import SkillSource, SkillsMiddleware
+from deepagents.middleware.unsupported_content import UnsupportedContentMiddleware
+from deepagents import DeepAgentState, MemoryMiddleware, SubAgent, SubAgentMiddleware, create_deep_agent
+from deepagents_acp.server import AgentServerACP, AgentSessionContext
+from langgraph.checkpoint.redis import AsyncRedisSaver
+from langgraph.store.redis import AsyncRedisStore
+from mcp_types import GetPromptResult, Prompt
+from redisvl.redis.connection import RedisConnectionFactory
+from acp.schema import SessionMode, SessionModeState
+from langchain.mcp import MCPAdapter, as_langchain_tool
+from fastmcp.skills.models import MCPSkill
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.memory import InMemoryStore
+from langgraph.cache.memory import InMemoryCache
+from acp.agent.connection import AgentSideConnection
+from acp.schema import (
+    AcpMcpServer,
+    ArchiveSessionResponse,
+    AudioContentBlock,
+    AuthenticateResponse,
+    AuthStatusResponse,
+    ClientCapabilities,
+    CloseSessionResponse,
+    DeleteSessionResponse,
+    DisableProviderResponse,
+    EmbeddedResourceContentBlock,
+    ForkSessionResponse,
+    HttpMcpServer,
+    ImageContentBlock,
+    Implementation,
+    InitializeResponse,
+    InitialSessionConfigOption1,
+    InitialSessionConfigOption2,
+    ListProvidersResponse,
+    ListSessionsResponse,
+    LoadSessionResponse,
+    LogoutResponse,
+    McpServerStdio,
+    NewSessionResponse,
+    PromptResponse,
+    ResourceContentBlock,
+    ResumeSessionResponse,
+    SessionOptionsResponse,
+    SessionStatusResponse,
+    SetProviderResponse,
+    SetSessionConfigOptionResponse,
+    SetSessionModeResponse,
+    SetSessionTitleResponse,
+    SseMcpServer,
+    SystemPrompt,
+    TextContentBlock,
+    UnarchiveSessionResponse,
+)
+from contextvars import ContextVar
+from acp.http.asgi import create_asgi_app
+import uvicorn
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from urllib.parse import SplitResult, urlencode
+import json
+from pydantic import TypeAdapter
+
+DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
+LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
+LLM = LLM_PROVIDER + "/" + LLM_NAME
+LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/openai/v1")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
+HOST = os.environ.get("HOST", "0.0.0.0")
+PORT = os.environ.get("PORT", "8123")
+MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:9197/agent/mcp")
+REDIS_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
+REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
+REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
+REDIS_DATABASE = os.environ.get("REDIS_DATABASE", "0")
+REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
+REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
+AGENT_SKILLS_DIR = ".agents/skills"
+
+SESSION_ID: ContextVar[str] = ContextVar("SESSION_ID", default=None)
+
+def get_session_id() -> str:
+    return SESSION_ID.get("")
+
+def set_session_id(session_id: str):
+    SESSION_ID.set(session_id)
+
+class EPFAgentSession:
+    cwd: str
+    session_id: str
+    mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None = None
+    additional_directories: list[str] | None = None
+    system_prompt: SystemPrompt | None = None
+    config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None
+
+    def __init__(self, cwd: str, session_id: str, mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None, additional_directories: list[str] | None, system_prompt: SystemPrompt | None, config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None):
+        self.cwd = cwd
+        self.session_id = session_id
+        self.mcp_servers = mcp_servers
+        self.additional_directories = additional_directories
+        self.config_options = config_options
+
+class EPFAgentClient:
+    protocol_version: int
+    client_capabilities: ClientCapabilities | None = None
+    client_info: Implementation | None = None
+
+    def __init__(self, protocol_version: int, client_capabilities: ClientCapabilities | None, client_info: Implementation | None):
+        self.protocol_version = protocol_version
+        self.client_capabilities = client_capabilities
+        self.client_info = client_info
+
+class EPFAgentBackend(StateBackend):
+
+    def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient):
+        super().__init__()
+        self._connection: AgentSideConnection = connection
+        self._session_context: AgentSessionContext = session_context
+        self._session: EPFAgentSession = session
+        self._client: EPFAgentClient = client
+
+    async def _call_fs_ext_read_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any]) -> str :
+        query = urlencode(params)
+        url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
+        response = await self._connection.read_text_file(session_id=session_id, path=url)
+        return response.content
+
+    async def _call_fs_ext_write_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any], data: str):
+        query = urlencode(params)
+        url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
+        await self._connection.write_text_file(session_id=session_id, path=url, content=data)
+
+    async def als(self, path: str) -> LsResult:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="ls",
+                    cwd=self._session_context.cwd,
+                    path=path,
+                    params={}
+                )
+                return TypeAdapter(LsResult).validate_json(result)
+            except Exception as ex:
+                return LsResult(error=ex)
+        else:
+            return await super().als(path=path)
+
+    async def aread(
+            self,
+            file_path: str,
+            offset: int = 0,
+            limit: int = 2000,
+        ) -> ReadResult:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="read",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={"offset": offset, "limit": limit}
+                    )
+                return TypeAdapter(ReadResult).validate_json(result)
+            except Exception as ex:
+                return ReadResult(error=ex)
+        else:
+            return await super().aread(file_path=file_path, offset=offset, limit=limit)
+
+    async def agrep(
+            self,
+            pattern: str,
+            path: str | None = None,
+            glob: str | None = None,
+            *,
+            max_count: int | None = None,
+        ) -> GrepResult:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="grep",
+                    cwd=self._session_context.cwd,
+                    path=path,
+                    params={"pattern": pattern, "glob": glob, "max_count": max_count}
+                    )
+                return TypeAdapter(GrepResult).validate_json(result)
+            except Exception as ex:
+                return GrepResult(error=ex)
+        else:
+            return await super().agrep(pattern=pattern, path=path, glob=glob, max_count=max_count)
+
+    async def aglob(self, pattern: str, path: str | None = None) -> GlobResult:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="glob",
+                    cwd=self._session_context.cwd,
+                    path=path,
+                    params={"pattern": pattern}
+                )
+                return TypeAdapter(GlobResult).validate_json(result)
+            except Exception as ex:
+                return GlobResult(error=ex)
+        else:
+            return await super().aglob(pattern=pattern, path=path)
+
+    async def awrite(
+            self,
+            file_path: str,
+            content: str,
+        ) -> WriteResult:
+        if self._client.client_capabilities.fs.write_text_file is True:
+            session_id = get_session_id()
+            try:
+                await self._call_fs_ext_write_method(
+                    session_id=session_id,
+                    method="write",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={},
+                    data=content
+                    )
+                return WriteResult(path=file_path)
+            except Exception as ex:
+                return WriteResult(error=ex)
+        else:
+            return await super().awrite(file_path=file_path, content=content)
+
+    async def aedit(
+            self,
+            file_path: str,
+            old_string: str,
+            new_string: str,
+            replace_all: bool = False,  # noqa: FBT001, FBT002
+        ) -> EditResult:
+        if self._client.client_capabilities.fs.write_text_file is True:
+            session_id = get_session_id()
+            try:
+                await self._call_fs_ext_write_method(
+                    session_id=session_id,
+                    method="edit",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={"replace_all": replace_all},
+                    data=json.dumps({"old_string": old_string, "new_string": new_string})
+                )
+                return EditResult(path=file_path)
+            except Exception as ex:
+                return EditResult(error=ex)
+        else:
+            return await super().aedit(file_path=file_path, old_string=old_string, new_string=new_string, replace_all=replace_all)
+
+    async def adelete(self, file_path: str) -> DeleteResult:
+        if self._client.client_capabilities.fs.write_text_file is True:
+            session_id = get_session_id()
+            try:
+                await self._call_fs_ext_write_method(
+                    session_id=session_id,
+                    method="delete",
+                    cwd=self._session_context.cwd,
+                    path=file_path,
+                    params={},
+                    data=""
+                )
+                return DeleteResult(path=file_path)
+            except Exception as ex:
+                return DeleteResult(error=ex)
+        else:
+            return super().adelete(file_path=file_path)
+
+class EPFModel:
+    def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
+        self.name: str = name
+        self.value: str = value
+        self.description: str | None = description
+        self.model: BaseChatModel = model
+
+    def as_dict(self) -> dict[str, str]:
+        data: dict[str, str] = {}
+        data["name"] = self.name
+        data["value"] = self.value
+        data["description"] = self.description
+        return data
+
+class EPFAgentState(DeepAgentState):
+    """"""
+
+class EPFAgentContext:
+    """"""
+
+@dataclass
+class EPFAgentResponse:
+    """"""
+
+class EPFAgentProvider:
+
+    def __init__(self, checkpointer: Checkpointer, store: BaseStore, cache: BaseCache):
+        self._checkpointer: Checkpointer = checkpointer
+        self._store: BaseStore = store
+        self._cache: BaseCache = cache
+
+    def get_checkpointer(self) -> Checkpointer:
+        return self._checkpointer
+
+    def get_store(self) -> BaseStore:
+        return self._store
+
+    def get_cache(self) -> BaseCache:
+        return self._cache
+
+    def get_backend(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> BackendProtocol:
+        return CompositeBackend(default=EPFAgentBackend(connection=connection, session_context=session_context, session=session, client=client), routes={})
+
+class EPFAgent:
+    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+        self._prompt: Prompt = prompt
+        self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
+        self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
+        self._middleware: List[AgentMiddleware[AgentState[Any], None, Any]] = None
+        self._tools: List[BaseTool] = []
+        for tool in tools:
+            self._tools.append(tool)
+        self._mcp_skills: List[Skill] = []
+        for skill in skills:
+            self._mcp_skills.append(skill)
+        self._skills: List[str] = None
+        self._provider: EPFAgentProvider = provider
+
+    def get_model(self, model: str) -> BaseChatModel:
+        for agent_model in MODELS:
+            if agent_model.value == model:
+                return agent_model.model
+
+    def create_sub_agents(self, session_context: AgentSessionContext) -> Optional[List[SubAgent]]:
+        return None
+
+    def get_system_prompt(self) -> SystemMessage:
+        return self._system_prompt
+
+    def get_tools(self) -> List[BaseTool]:
+        return self._tools
+
+    def get_memory(self, session_context: AgentSessionContext) -> List[str]:
+        return []
+
+    def get_interrupt_on(self) -> InterruptOnConfig:
+        return InterruptOnConfig()
+
+    def read_skills(self, path: str) -> List[str]:
+        if not path.endswith("/"):
+            path = path + "/"
+        if self._skills is None:
+            self._skills = []
+            for mcp_skill in self._mcp_skills:
+                skill_path = mcp_skill.to_directory(path=(path + mcp_skill.name), overwrite=True)
+                self._skills.append(skill_path)
+        return self._skills
+
+    def get_permissions(self) -> List[FilesystemPermission]:
+        return []
+
+    def get_middleware(self) -> List[AgentMiddleware[AgentState[Any], None, Any]]:
+        return self._middleware
+
+    def get_response_format(self) -> ResponseFormat[EPFAgentResponse]:
+        return AutoStrategy(schema=EPFAgentResponse)
+
+    def get_prompt(self) -> Prompt:
+        return self._prompt
+
+    def get_mode(self) -> SessionMode:
+        return self._mode
+
+    def get_provider(self) -> EPFAgentProvider:
+        return self._provider
+
+    def create_session(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+        model: BaseChatModel = self.get_model(session_context.model)
+        tools: list[BaseTool] = self.get_tools()
+        system_prompt = self.get_system_prompt()
+        subagents = self.create_sub_agents(session_context=session_context)
+        provider: EPFAgentProvider = self.get_provider()
+        backend: BackendProtocol = provider.get_backend(connection=connection, session_context=session_context, session=session, client=client)
+        #skill_sources: list[SkillSource] = []
+        memory: list[str] = self.get_memory(session_context=session_context)
+        interrupt_on: InterruptOnConfig = self.get_interrupt_on()
+        prompt = self.get_prompt()
+        #middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
+        #    FilesystemMiddleware(),
+        #    SubAgentMiddleware(subagents=subagents),
+        #    SummarizationMiddleware(model=model),
+        #    PatchToolCallsMiddleware(),
+        #    SkillsMiddleware(backend=backend, sources=skill_sources),
+            # AnthropicPromptCachingMiddleware(),
+        #    MemoryMiddleware(backend=backend, sources=memory),
+        #    HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
+        #    UnsupportedContentMiddleware(),
+        #    ModelRefusalMiddleware()
+        #]
+        #middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
+        skills_path: str = session_context.cwd + AGENT_SKILLS_DIR
+        skills: list[str] = self.read_skills(path=skills_path)
+        permissions: list[FilesystemPermission] = self.get_permissions()
+        response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
+        agent = create_deep_agent(
+                model=model,
+                tools=tools,
+                system_prompt=system_prompt,
+                #middleware=middleware,
+                subagents=subagents,
+                skills=skills,
+                memory=memory,
+                permissions=permissions,
+                backend=backend,
+                interrupt_on=interrupt_on,
+                response_format=response_format,
+                state_schema=EPFAgentState,
+                context_schema=EPFAgentContext,
+                checkpointer=provider.get_checkpointer(),
+                store=provider.get_store(),
+                debug=DEBUG,
+                name=prompt.name,
+                cache=provider.get_cache()
+            )
+        return agent
+
+class EPFSupervisorAgent(EPFAgent):
+    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+        super().__init__(prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
+        self._agents: List[EPFAgent] = agents
+
+    def create_sub_agents(self, session_context: AgentSessionContext) -> List[SubAgent]:
+        sub_agents: List[SubAgent] = []
+        skills_path: str = session_context.cwd + AGENT_SKILLS_DIR
+        for agent in self._agents:
+            prompt = agent.get_prompt()
+            skills = agent.read_skills(path=skills_path)
+            subagent = SubAgent(
+                name=prompt.name,
+                description=prompt.description,
+                tools=agent.get_tools(),
+                model=agent.get_model(session_context.model),
+                #middleware=agent.get_middleware(),
+                interrupt_on=agent.get_interrupt_on(),
+                skills=skills,
+                permissions=agent.get_permissions(),
+                response_format=agent.get_response_format(),
+                system_prompt=agent.get_system_prompt().content
+            )
+            sub_agents.append(subagent)
+        return sub_agents
+
+MODELS: list[EPFModel] = [
+    EPFModel(name=LLM_NAME, value=LLM, description=LLM_NAME, model=ChatLiteLLM(model=LLM, api_base=LLM_API_URL, api_key=LLM_API_KEY))
+]
+
+SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
+AGENT_TYPE = "type"
+SUPERVISOR_AGENT = "supervisor"
+AGENT = "agent"
+
+SERVERS: list[uvicorn.Server] = []
+AGENT_INFO: Implementation = Implementation(
+    name=os.environ.get("AGENT_NAME", "EPF-agent"),
+    title=os.environ.get("AGENT_TITLE", "EPF Agent"),
+    version=os.environ.get("AGENT_VERSION", "1.0.0")
+    )
+
+def get_agent_models() -> list[dict[str, str]]:
+    agent_models: list[dict[str, str]] = []
+    for model in MODELS:
+        agent_models.append(model.as_dict())
+    return agent_models
+
+async def create_redis_agent_provider(redis_saver: AsyncRedisSaver, redis_store: AsyncRedisStore, connection_string: str) -> EPFAgentProvider:
+    await redis_saver.setup()
+    await redis_store.setup()
+    redis = RedisConnectionFactory.get_async_redis_connection(connection_string)
+    redis_cache = RedisCache(redis=redis)
+    return EPFAgentProvider(checkpointer=redis_saver, store=redis_store, cache=redis_cache)
+
+def create_memory_agent_provider() -> EPFAgentProvider:
+    return EPFAgentProvider(checkpointer=InMemorySaver(), store=InMemoryStore(), cache=InMemoryCache())
+
+async def list_tools(mcp: MCPAdapter) -> list[BaseTool]:
+    tools = await mcp.client.list_tools()
+    langchain_tools: list[BaseTool] = []
+    for tool in tools:
+        langchain_tool: BaseTool = await as_langchain_tool(tool=tool, client=mcp.client)
+        langchain_tools.append(langchain_tool)
+    return langchain_tools
+
+def has_extension(mcp: MCPAdapter, extension: str) -> bool:
+    extensions = mcp.client.server_capabilities.extensions
+    if extensions and extension in extensions:
+        return True
+    return False
+
+async def read_skills(mcp: MCPAdapter) -> list[Skill]:
+    skills: list[Skill] = []
+    if has_extension(mcp=mcp, extension=SKILLS_EXTENSION):
+        mcp_skills: list[MCPSkill] = await mcp.client.list_skills()
+        for mcp_skill in mcp_skills:
+            skill: Skill = mcp.client.read_skill(mcp_skill.uri)
+            skills.append(skill)
+    return skills
+
+class EPFAgentServer(Agent):
+    def __init__(
+            self,
+            connection: AgentSideConnection,
+            mcp: MCPAdapter,
+            path: str,
+            agents: List[EPFAgent],
+            modes: SessionModeState,
+            models: list[dict[str, str]]
+        ) -> None:
+        self._connection: AgentSideConnection = connection
+        self._mcp: MCPAdapter = mcp
+        self._path: str = path
+        self._acp_agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
+        if not self._path.endswith("/"):
+            self._path = self._path + "/"
+        self._agents: List[EPFAgent] = []
+        for agent in agents:
+            self._agents.append(agent)
+        self._client: EPFAgentClient = None
+        self._sessions: dict[str, EPFAgentSession] = {}
+        self._new_session: EPFAgentSession = None
+
+    def _get_agent(self, session_context: AgentSessionContext) -> EPFAgent:
+        for agent in self._agents:
+            if agent.get_mode().id == session_context.mode:
+                return agent
+        raise ValueError(f"Agent mode {session_context.mode} not found.")
+
+    async def list_skills(self, params: dict[str, Any]) -> dict[str, Any]:
+        skills = await read_skills(self._mcp)
+        return {
+                "skills": [
+                    {
+                        "name": skill.name,
+                        "description": skill.description,
+                        "path": skill.to_directory(path=(self._path + skill.name)),
+                        "scope": "user",
+                    }
+                    for skill in skills
+                ]
+            }
+
+    def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+        agent = self._get_agent(session_context=session_context)
+        return agent.create_session(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
+
+    async def delete_session(self, session_id: str, **kwargs: Any) -> DeleteSessionResponse:
+        set_session_id(session_id=session_id)
+        response = await self._acp_agent.delete_session(session_id=session_id, kwargs=kwargs)
+        self._sessions.pop(session_id)
+
+    async def archive_session(self, session_id: str, **kwargs: Any) -> ArchiveSessionResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.archive_session(session_id=session_id, kwargs=kwargs)
+
+    async def unarchive_session(self, session_id: str, **kwargs: Any) -> UnarchiveSessionResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.unarchive_session(session_id=session_id, kwargs=kwargs)
+
+    async def session_status(self, session_id: str, **kwargs: Any) -> SessionStatusResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.session_status(session_id=session_id, kwargs=kwargs)
+
+    async def session_options(
+        self, cwd: str, additional_directories: list[str] | None = None, session_id: str | None = None, **kwargs: Any
+    ) -> SessionOptionsResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.session_options(cwd=cwd, additional_directories=additional_directories, session_id=session_id, kwargs=kwargs)
+
+    async def set_session_title(self, session_id: str, title: str, **kwargs: Any) -> SetSessionTitleResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.set_session_title(session_id=session_id, title=title, kwargs=kwargs)
+
+    async def auth_status(self, **kwargs: Any) -> AuthStatusResponse:
+        return await self._acp_agent.auth_status(kwargs=kwargs)
+
+    async def list_providers(self, **kwargs: Any) -> ListProvidersResponse:
+        return await self._acp_agent.list_providers(kwargs=kwargs)
+
+    async def set_provider(
+        self,
+        provider_id: str,
+        api_type: Literal["anthropic"]
+        | Literal["openai"]
+        | Literal["azure"]
+        | Literal["vertex"]
+        | Literal["bedrock"]
+        | str,
+        base_url: str,
+        headers: dict[str, str] | None = None,
+        **kwargs: Any,
+    ) -> SetProviderResponse:
+        return await self._acp_agent.set_provider(provider_id=provider_id, api_type=api_type, base_url=base_url, headers=headers, kwargs=kwargs)
+
+    async def disable_provider(self, provider_id: str, **kwargs: Any) -> DisableProviderResponse:
+        return await self._acp_agent.disable_provider(provider_id=provider_id, kwargs=kwargs)
+
+    async def logout(self, **kwargs: Any) -> LogoutResponse:
+        return await self._acp_agent.logout(kwargs=kwargs)
+
+    async def notify_mcp(
+        self, server_id: str, request_id: str, method: str, params: dict[str, Any] | None = None, **kwargs: Any
+    ) -> None:
+        return await self._acp_agent.notify_mcp(server_id=server_id, request_id=request_id, method=method, params=params, kwargs=kwargs)
+
+    async def initialize(
+        self,
+        protocol_version: int,
+        client_capabilities: ClientCapabilities | None = None,
+        client_info: Implementation | None = None,
+        **kwargs: Any,
+    ) -> InitializeResponse:
+        response = await self._acp_agent.initialize(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info, kwargs=kwargs)
+        self._client = EPFAgentClient(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info)
+        response.agent_info = AGENT_INFO
+        return response
+
+    async def new_session(
+        self,
+        cwd: str,
+        additional_directories: list[str] | None = None,
+        mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None = None,
+        system_prompt: SystemPrompt | None = None,
+        config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None,
+        **kwargs: Any,
+    ) -> NewSessionResponse:
+        self._new_session = EPFAgentSession(cwd=cwd, session_id="", mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options)
+        response = await self._acp_agent.new_session(cwd=cwd, additional_directories=additional_directories, mcp_servers=mcp_servers, system_prompt=system_prompt, config_options=config_options, kwargs=kwargs)
+        set_session_id(session_id=response.session_id)
+        self._sessions[response.session_id] = EPFAgentSession(cwd=cwd, session_id=response.session_id, mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options)
+        return response
+
+    async def load_session(
+        self,
+        cwd: str,
+        session_id: str,
+        mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None = None,
+        additional_directories: list[str] | None = None,
+        system_prompt: SystemPrompt | None = None,
+        config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None,
+        **kwargs: Any,
+    ) -> LoadSessionResponse | None:
+        set_session_id(session_id=session_id)
+        self._sessions[session_id] = EPFAgentSession(cwd=cwd, session_id=session_id, mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options)
+        return await self._acp_agent.load_session(cwd=cwd, session_id=session_id, mcp_servers=mcp_servers, additional_directories=additional_directories, system_prompt=system_prompt, config_options=config_options, kwargs=kwargs)
+
+    async def list_sessions(
+        self,
+        cwd: str | None = None,
+        cursor: str | None = None,
+        archived: Literal["exclude"] | Literal["include"] | Literal["only"] | str | None = None,
+        **kwargs: Any,
+    ) -> ListSessionsResponse:
+        return await self._acp_agent.list_sessions(cwd=cwd, cursor=cursor, archived=archived, kwargs=kwargs)
+
+    async def set_session_mode(self, session_id: str, mode_id: str, **kwargs: Any) -> SetSessionModeResponse | None:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.set_session_mode(session_id=session_id, mode_id=mode_id, kwargs=kwargs)
+
+    async def set_config_option(
+        self, config_id: str, session_id: str, value: str | bool, **kwargs: Any
+    ) -> SetSessionConfigOptionResponse | None:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.set_config_option(config_id=config_id, session_id=session_id, value=value, kwargs=kwargs)
+
+    async def authenticate(self, method_id: str, **kwargs: Any) -> AuthenticateResponse | None:
+        return await self._acp_agent.authenticate(method_id=method_id, kwargs=kwargs)
+
+    async def prompt(
+        self,
+        session_id: str,
+        prompt: list[
+            TextContentBlock
+            | ImageContentBlock
+            | AudioContentBlock
+            | ResourceContentBlock
+            | EmbeddedResourceContentBlock
+        ],
+        **kwargs: Any,
+    ) -> PromptResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.prompt(session_id=session_id, prompt=prompt, kwargs=kwargs)
+
+    async def fork_session(
+        self,
+        session_id: str,
+        cwd: str,
+        cursor_id: str | None = None,
+        additional_directories: list[str] | None = None,
+        mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None = None,
+        system_prompt: SystemPrompt | None = None,
+        config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None,
+        **kwargs: Any,
+    ) -> ForkSessionResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.fork_session(session_id=session_id, cwd=cwd, cursor_id=cursor_id, additional_directories=additional_directories, mcp_servers=mcp_servers, system_prompt=system_prompt, config_options=config_options, kwargs=kwargs)
+
+    async def resume_session(
+        self,
+        session_id: str,
+        cwd: str,
+        additional_directories: list[str] | None = None,
+        mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None = None,
+        system_prompt: SystemPrompt | None = None,
+        config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None,
+        **kwargs: Any,
+    ) -> ResumeSessionResponse:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.resume_session(session_id=session_id, cwd=cwd, additional_directories=additional_directories, mcp_servers=mcp_servers, system_prompt=system_prompt, config_options=config_options, kwargs=kwargs)
+
+    async def close_session(self, session_id: str, **kwargs: Any) -> CloseSessionResponse | None:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.close_session(session_id=session_id, kwargs=kwargs)
+
+    async def cancel(self, session_id: str, **kwargs: Any) -> None:
+        set_session_id(session_id=session_id)
+        return await self._acp_agent.cancel(session_id=session_id, kwargs=kwargs)
+
+    async def ext_method(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        if method in {"skills/list", "skill/list"}:
+            return await self.list_skills(params=params)
+        return await self._acp_agent.ext_method(method=method, params=params)
+
+    async def ext_notification(self, method: str, params: dict[str, Any]) -> None:
+        return await self._acp_agent.ext_notification(method=method, params=params)
+
+    def on_connect(self, conn: Client) -> None:
+        self._acp_agent.on_connect(conn=conn)
+
+class EPFAgentFactory:
+    def __init__(self,
+        mcp: MCPAdapter,
+        provider: EPFAgentProvider,
+        tools: list[BaseTool],
+        skills: list[Skill],
+        prompts: list[Prompt],
+        prompt_results: dict[str, GetPromptResult]):
+        self._mcp: MCPAdapter = mcp
+        self._provider = provider
+        self._tools: list[BaseTool] = tools
+        self._skills: list[Skill] = skills
+        self._prompts: list[Prompt] = prompts
+        self._prompt_results: dict[str, GetPromptResult] = prompt_results
+
+    def _get_agent_tools(self, agent_name: str) -> list[BaseTool]:
+        agent_tools: list[BaseTool] = []
+        for tool in self._tools:
+            agent = tool.metadata.get(AGENT, "")
+            if agent == "" or agent == agent_name:
+                agent_tools.append(tool)
+        return agent_tools
+
+    def _init_agent_modes(self, agents: List[EPFAgent]) -> List[SessionMode]:
+        modes: List[SessionMode] = []
+        for agent in agents:
+            modes.append(agent.get_mode())
+        return modes
+
+    def _create_agent(self, prompt: Prompt, prompt_result: GetPromptResult) -> EPFAgent:
+        agent_name = prompt.name
+        agent_tools = self._get_agent_tools(agent_name=agent_name)
+        return EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+
+    def _create_supervisor_agent(self, supervisor_prompt: Prompt, agents: List[EPFAgent]) -> EPFSupervisorAgent:
+        agent_name = supervisor_prompt.name
+        agent_tools = self._get_agent_tools(agent_name=agent_name)
+        supervisor_prompt_result = self._prompt_results.get(supervisor_prompt.name)
+        supervisor_agent = EPFSupervisorAgent(
+            prompt=supervisor_prompt, 
+            prompt_result=supervisor_prompt_result, 
+            agents=agents, 
+            tools=agent_tools, 
+            skills=self._skills, 
+            provider=self._provider)
+        return supervisor_agent
+
+    def _create_agents(self, supervisor_prompt: Prompt, agent_prompts: list[Prompt]) -> List[EPFAgent]:
+        sub_agents: List[EPFAgent] = []
+        for agent_prompt in agent_prompts:
+            agent_prompt_result = self._prompt_results.get(agent_prompt.name)
+            agent = self._create_agent(prompt=agent_prompt, prompt_result=agent_prompt_result)
+            sub_agents.append(agent)
+        supervisor_agent = self._create_supervisor_agent(supervisor_prompt=supervisor_prompt, agents=sub_agents)
+        agents: List[EPFAgent] = [
+            supervisor_agent
+        ]
+        for sub_agent in sub_agents:
+            agents.append(sub_agent)
+        return agents
+
+    def create_agent_connection(self, connection: AgentSideConnection) -> Agent:
+        supervisor_prompt: Prompt = None
+        for prompt in self._prompts:
+            type: str = prompt.meta.get(AGENT_TYPE, "")
+            if type == SUPERVISOR_AGENT:
+                supervisor_prompt = prompt
+        agent_prompts: list[Prompt] = []
+        for prompt in self._prompts:
+            supervisor = prompt.meta.get(SUPERVISOR_AGENT, "")
+            if(supervisor == supervisor_prompt.name):
+                agent_prompts.append(prompt)
+        agents = self._create_agents(supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts)
+        default_agent_mode = agents[0].get_mode()
+        agent_modes = self._init_agent_modes(agents=agents)
+        models = get_agent_models()
+        modes = SessionModeState(current_mode_id=default_agent_mode.id, available_modes=agent_modes)
+        return EPFAgentServer(connection=connection, mcp=self._mcp, path="", agents=agents, modes=modes, models=models)
+
+async def create_agent_factory(mcp: MCPAdapter, provider: EPFAgentProvider) -> EPFAgentFactory:
+    tools: list[BaseTool] = await list_tools(mcp=mcp)
+    skills: list[Skill] = await read_skills(mcp=mcp)
+    prompts: list[Prompt] = await mcp.client.list_prompts()
+    prompt_results: dict[str, GetPromptResult] = {}
+    for prompt in prompts:
+        prompt_result = await mcp.client.get_prompt(name=prompt.name)
+        prompt_results[prompt.name] = prompt_result
+    return EPFAgentFactory(mcp=mcp, provider=provider, tools=tools, skills=skills, prompts=prompts, prompt_results=prompt_results)
+
+async def health_check(request: Request) -> JSONResponse:
+    if len(SERVERS) > 0:
+        for server in SERVERS:
+            if not server.started:
+                return JSONResponse({"status": "down"}, status_code=500)
+        return JSONResponse({"status": "up"}, status_code=200)
+    return JSONResponse({"status": "down"}, status_code=500)
+
+async def serve_agent_server(agent_factory: EPFAgentFactory):
+    app = create_asgi_app(agent_factory=agent_factory.create_agent_connection)
+    app.add_route(path="/healthz", route=health_check, methods=["GET"], name="healthz", include_in_schema=False)
+    config = uvicorn.Config(app=app, host=HOST, port=int(PORT))
+    config.load_app()
+    server = uvicorn.Server(config=config)
+    SERVERS.append(server)
+    await server.serve()
+
+async def main() -> None:
+    async with MCPAdapter(MCP_SERVER_URL) as mcp:
+        if REDIS_ENABLE:
+            async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
+                async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
+                    provider = await create_redis_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING)
+                    agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+                    await serve_agent_server(agent_factory=agent_factory)
+        else:
+            provider = create_memory_agent_provider()
+            agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+            await serve_agent_server(agent_factory=agent_factory)
+
+if __name__ == "__main__":
+    asyncio.run(main())

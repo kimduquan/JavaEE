@@ -90,7 +90,7 @@ public interface RequestUtil {
     	return webTarget;
     }
     
-    static Builder buildHeaders(final Builder input, final HttpHeaders headers, final URI targetUrl, final boolean buildForwardedHeaders){
+    static Builder buildHeaders(final Builder input, final HttpHeaders headers, final URI targetUrl, final dev.openfeature.sdk.Client feature, final boolean buildForwardedHeaders, final Optional<String> organizationId){
     	Builder builder = input;
     	final MultivaluedMap<String, String> requestHeaders = headers.getRequestHeaders();
         final MultivaluedHashMap<String, Object> forwardHeaders = new MultivaluedHashMap<String, Object>(requestHeaders);
@@ -110,6 +110,9 @@ public interface RequestUtil {
         }
         if(buildForwardedHeaders) {
             builder = buildForwardedHeaders(builder, host, headers, targetUrl);
+        }
+        if(organizationId.isPresent()) {
+        	builder = builder.header(Naming.Management.ORGANIZATION, organizationId.get());
         }
         return builder;
     }
@@ -147,9 +150,5 @@ public interface RequestUtil {
     
     static SseEventSource.Builder buildSource(final SseEventSource.Builder builder){
     	return builder;
-    }
-    
-    static Optional<String> getTenant(final UriInfo uriInfo){
-    	return Optional.ofNullable(uriInfo.getPathSegments().get(0).getMatrixParameters().getFirst(Naming.Management.TENANT));
     }
 }

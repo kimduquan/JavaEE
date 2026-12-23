@@ -1,3 +1,11 @@
-helm repo add bitnami https://charts.bitnami.com/bitnami
-helm repo update
-helm install postgresql bitnami/postgresql --set auth.postgresPassword=090323508 --set auth.database=epf
+. ../env.sh ../
+#../registry.sh registry-1.docker.io "bitnami/postgresql:latest"
+../secret.sh postgresql
+../secret.sh initdb.sql
+$kubectl create configmap initdb --from-file=initdb.sql
+#$kubectl delete pvc/data-postgresql-primary-0 --wait
+#$kubectl delete pvc/data-postgresql-read-0 --wait
+$helm upgrade --install postgresql oci://registry-1.docker.io/bitnamicharts/postgresql --version 18.12.28 -f values-postgresql.yaml --wait --timeout 20m \
+	--set "global.defaultStorageClass=ceph-block" \
+	--set "global.security.allowInsecureImages=true"
+$kubectl apply -f service-export.yaml

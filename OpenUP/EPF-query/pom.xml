@@ -10,9 +10,6 @@
   </parent>
   <artifactId>EPF-query</artifactId>
   <name>Eclipse Process Framework Query</name>
-  <properties>
-    <maven.compiler.release>21</maven.compiler.release>
-  </properties>
   <dependencies>
     <dependency>
       <groupId>io.quarkus</groupId>
@@ -67,25 +64,18 @@
       <artifactId>quarkus-hibernate-validator</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-jdbc-h2</artifactId>
-    </dependency>
-	
-	<dependency>
-		<groupId>org.apache.lucene</groupId>
-		<artifactId>lucene-queryparser</artifactId>
-		<version>8.5.2</version>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-jdbc-postgresql</artifactId>
 	</dependency>
 	<dependency>
-		<groupId>com.hazelcast</groupId>
-		<artifactId>hazelcast</artifactId>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-redis-cache</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-opentelemetry</artifactId>
 	</dependency>
 
-	<dependency>
-		<groupId>openup</groupId>
-		<artifactId>EPF-query-client</artifactId>
-		<version>${project.version}</version>
-	</dependency>
 	<dependency>
 		<groupId>openup</groupId>
 		<artifactId>EPF-messaging-utility-ext</artifactId>
@@ -103,16 +93,6 @@
     </dependency>
 	<dependency>
 		<groupId>openup</groupId>
-		<artifactId>EPF-concurrent-utility-ext</artifactId>
-		<version>${project.version}</version>
-	</dependency>
-	<dependency>
-		<groupId>openup</groupId>
-		<artifactId>EPF-cache-utility</artifactId>
-		<version>${project.version}</version>
-	</dependency>
-	<dependency>
-		<groupId>openup</groupId>
 		<artifactId>EPF-persistence-utility</artifactId>
 		<version>${project.version}</version>
 	</dependency>
@@ -124,6 +104,16 @@
 	<dependency>
 		<groupId>openup</groupId>
 		<artifactId>EPF-management-utility</artifactId>
+		<version>${project.version}</version>
+	</dependency>
+	<dependency>
+        <groupId>openup</groupId>
+        <artifactId>EPF-schema-internal</artifactId>
+        <version>${project.version}</version>
+    </dependency>
+	<dependency>
+		<groupId>openup</groupId>
+		<artifactId>EPF-query-schema</artifactId>
 		<version>${project.version}</version>
 	</dependency>
 	<dependency>
@@ -144,11 +134,6 @@
 	<dependency>
 		<groupId>openup</groupId>
 		<artifactId>EPF-work-products-schema</artifactId>
-		<version>${project.version}</version>
-	</dependency>
-	<dependency>
-		<groupId>openup</groupId>
-		<artifactId>EPF-persistence-internal</artifactId>
 		<version>${project.version}</version>
 	</dependency>
   </dependencies>

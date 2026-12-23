@@ -9,9 +9,6 @@
 	</parent>
     <artifactId>EPF-file</artifactId>
     <name>Eclipse Process Framework File</name>
-	<properties>
-		<maven.compiler.release>21</maven.compiler.release>
-	</properties>
     <dependencies>
 		<dependency>
 			<groupId>io.quarkus</groupId>
@@ -57,6 +54,18 @@
 			<groupId>io.quarkiverse.helm</groupId>
 			<artifactId>quarkus-helm</artifactId>
 		</dependency>
+		<dependency>
+		    <groupId>io.quarkus</groupId>
+		    <artifactId>quarkus-opentelemetry</artifactId>
+		</dependency>
+		<dependency>
+		    <groupId>io.quarkiverse.amazonservices</groupId>
+		    <artifactId>quarkus-amazon-s3</artifactId>
+		</dependency>
+		<dependency>
+		    <groupId>software.amazon.awssdk</groupId>
+		    <artifactId>url-connection-client</artifactId>
+		</dependency>
 		
         <dependency>
             <groupId>openup</groupId>
@@ -76,6 +85,11 @@
 	    <dependency>
 	        <groupId>openup</groupId>
 	        <artifactId>EPF-logging-utility</artifactId>
+	        <version>${project.version}</version>
+	    </dependency>
+	    <dependency>
+	        <groupId>openup</groupId>
+	        <artifactId>EPF-management-utility</artifactId>
 	        <version>${project.version}</version>
 	    </dependency>
     </dependencies>

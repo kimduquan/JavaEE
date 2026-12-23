@@ -1,0 +1,554 @@
+import type {
+FileSystem,
+FileTreeNode,
+HostRequestContext,
+} from '@acp-components/react';
+import { get, set, entries, createStore } from 'idb-keyval';
+
+const DB_NAME = "acp-filesystem";
+const handleStore = createStore(DB_NAME, "workspace-directory-handles")
+
+async function getHandle(name: string): Promise<FileSystemDirectoryHandle | null> {
+    const handle = await get(name, handleStore);
+    if(handle){
+        return handle;
+    }
+    return null;
+}
+
+async function getHandles(): Promise<[string, FileSystemDirectoryHandle][]> {
+    return entries(handleStore);
+}
+
+async function setHandle(name: string, handle: FileSystemDirectoryHandle): Promise<void> {
+    return await set(name, handle, handleStore);
+}
+
+function parseSegments(path: string): string[] {
+    return path.split('/');
+}
+
+async function getWorkspace(segments: string[]): Promise<Workspace | null> {
+    const workspaceName = segments[0];
+    const handle = await getHandle(workspaceName);
+    if(handle){
+        return { name: workspaceName, handle: handle };
+    }
+    return null;
+}
+
+interface Workspace {
+    handle: FileSystemDirectoryHandle,
+    name: string
+}
+
+interface DirectoryEntry {
+    name: string,
+    handle: FileSystemDirectoryHandle | FileSystemFileHandle,
+    directory: FileSystemDirectoryHandle,
+}
+
+async function intakDirectoryEntry(directoryHandle: FileSystemDirectoryHandle, relativePath: string[]): Promise<DirectoryEntry | null> {
+    let parentHandle = directoryHandle;
+    let latestDirectoryEntry: DirectoryEntry | null = null;
+    for(let i = 0; i < relativePath.length; i++){
+        const pathSegment = relativePath[i];
+        console.log("relative path:", pathSegment);
+        let directoryEntry: DirectoryEntry | null = null;
+        for await(const [name, entryHandle] of parentHandle.entries()){
+            if(name == pathSegment){
+                directoryEntry = {name: name, handle:entryHandle, directory:parentHandle};
+                break;
+            }
+        }
+        if(directoryEntry){
+            latestDirectoryEntry = directoryEntry;
+            switch(directoryEntry.handle.kind){
+                case 'directory':
+                    parentHandle = directoryEntry.handle;
+                    break;
+                case 'file':
+                    if(i < relativePath.length - 1){
+                        return null;
+                    }
+                    break;
+            }
+        }
+        else{
+            return null;
+        }
+    }
+    return latestDirectoryEntry;
+}
+
+async function getDirectoryEntries(workspaceHandle: FileSystemDirectoryHandle, directoryHandle: FileSystemDirectoryHandle): Promise<DirectoryEntry[] | null> {
+    const relativePath = await workspaceHandle.resolve(directoryHandle);
+    if(relativePath){
+        const entries: DirectoryEntry[] = [];
+        for await(const [name, handle] of directoryHandle.entries()){
+            const directoryEntry: DirectoryEntry = {
+                name: name,
+                handle: handle,
+                directory: directoryHandle
+            };
+            entries.push(directoryEntry);
+        }
+        return entries;
+    }
+    return null;
+}
+
+async function getFullPath(workspace: Workspace, directoryHandle: FileSystemHandle): Promise<string[] | null> {
+    const workspacePath = await workspace.handle.resolve(directoryHandle);
+    if(workspacePath){
+        const path: string[] = [];
+        path.push(workspace.name);
+        return path.concat(workspacePath);
+    }
+    return null;
+}
+
+async function getFileInfo(directoryPath: string[], directoryEntry: DirectoryEntry): Promise<FileInfo> {
+    let size: number | undefined = undefined;
+    let modified_at: string | undefined = undefined;
+    if(directoryEntry.handle.kind == "file"){
+        const fileHandle: FileSystemFileHandle = directoryEntry.handle;
+        const file = await fileHandle.getFile();
+        size = file.size;
+        modified_at = "" + file.lastModified;
+    }
+    return {
+        path: directoryPath.concat(directoryEntry.name).join("/"),
+        is_dir: directoryEntry.handle.kind == "directory",
+        size: size,
+        modified_at: modified_at
+    };
+}
+
+async function readDirectory(path: string): Promise<FileTreeNode[]> {
+    try{
+        console.log("[BEGIN]read directory:", path);
+        const pathSegments = parseSegments(path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace){
+            const relativePath = pathSegments.slice(1);
+            let directoryHandle: FileSystemDirectoryHandle | null = null;
+            if(relativePath.length > 0){
+                const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+                if(directoryEntry && directoryEntry.handle.kind == "directory"){
+                    directoryHandle = directoryEntry.handle;
+                }
+            }
+            else{
+                directoryHandle = workspace.handle;
+            }
+            if(directoryHandle){
+                const directoryEntries = await getDirectoryEntries(workspace.handle, directoryHandle);
+                const directoryPath = await getFullPath(workspace, directoryHandle);
+                if(directoryEntries && directoryPath){
+                    const entries: FileTreeNode[] = [];
+                    for(const entry of directoryEntries){
+                        entries.push({
+                            name: entry.name,
+                            kind: entry.handle.kind,
+                            path: directoryPath.concat(entry.name).join("/")
+                        });
+                    }
+                    console.log("read directory entries:", path, entries.length);
+                    return entries;
+                }
+            }
+        }
+        throw new Error("Path '" + path + "' not found.");
+    }
+    catch(err){
+        console.error("read directory error:", path, err);
+    }
+    finally {
+        console.log("[END]read directory:", path);
+    }
+    return [];
+}
+
+function isExtensionMethod(path: string): boolean {
+    return path.indexOf("://") != -1;
+}
+
+interface FileInfo {
+    path: string;
+    is_dir?: boolean;
+    size?: number;
+    modified_at?: string;
+}
+interface LsResult {
+    error?: string;
+    entries?: FileInfo[];
+}
+
+interface FileData {
+    content: string;
+    encoding: string;
+    created_at?: string;
+    modified_at?: string;
+}
+
+interface ReadResult {
+    error?: string;
+    file_data?: FileData;
+    total_lines?: number;
+    start_line?: number;
+    end_line?: number;
+    next_offset?: number;
+    no_lines_requested?: boolean;
+}
+
+interface EditResult {
+    error?: string;
+    path?: string;
+    occurrences?: number;
+}
+
+async function handleLSMethod(cwd: string, path: string): Promise<LsResult> {
+    try{
+        const pathSegments = parseSegments(cwd + path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace){
+            const relativePath = pathSegments.slice(1);
+            let directoryHandle: FileSystemDirectoryHandle | null = null;
+            if(relativePath.length > 0){
+                const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+                if(directoryEntry && directoryEntry.handle.kind == "directory"){
+                    directoryHandle = directoryEntry.handle;
+                }
+            }
+            else{
+                directoryHandle = workspace.handle;
+            }
+            if(directoryHandle){
+                const directoryEntries = await getDirectoryEntries(workspace.handle, directoryHandle);
+                const directoryPath = await getFullPath(workspace, directoryHandle);
+                if(directoryEntries && directoryPath){
+                    const result: LsResult = {entries: []};
+                    for(const entry of directoryEntries){
+                        const fileInfo = await getFileInfo(directoryPath, entry);
+                        result.entries?.push(fileInfo);
+                    }
+                    return result;
+                }
+            }
+        }
+        throw new Error("Path '" + path + "' not found.");
+    }
+    catch(err){
+        const result: LsResult = {error: "" + err};
+        return result;
+    }
+}
+
+async function handleReadMethod(cwd: string, path: string, params: Map<string, string>): Promise<ReadResult> {
+    try{
+        const offsetParam = params.get("offset");
+        const offset: number = offsetParam?parseInt(offsetParam):0;
+        const limitParam = params.get("limit");
+        const limit: number = limitParam?parseInt(limitParam):2000;
+        const pathSegments = parseSegments(cwd +path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace){
+            const relativePath = pathSegments.slice(1);
+            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+            if(directoryEntry && directoryEntry.handle.kind == "file"){
+                const fileHandle: FileSystemFileHandle = directoryEntry.handle;
+                const file = await fileHandle.getFile();
+                const lines = file.stream().pipeThrough(new TextDecoderStream());
+                const content: string[] = [];
+                let index = 0;
+                let count = 0;
+                let startLine = 0;
+                let endLine = 0;
+                let next_offset = 1;
+                for (const line in lines){
+                    let ignored = false;
+                    if(index < offset){
+                        ignored = true;
+                    }
+                    if(count >= limit){
+                        ignored = true;
+                    }
+                    if(!ignored){
+                        if(content.length == 0){
+                            startLine = index + 1;
+                        }
+                        content.push(line);
+                        count++;
+                        endLine++;
+                        next_offset++;
+                    }
+                    index++;
+                }
+                const result: ReadResult = {
+                    file_data: {content: content.join('\n'), encoding: "utf-8", modified_at: "" + file.lastModified},
+                    total_lines: count,
+                    start_line: startLine,
+                    end_line: endLine,
+                    next_offset: next_offset,
+                    no_lines_requested: count == 0
+                };
+                return result;
+            }
+        }
+        throw new Error("Path '" + path + "' not found.");
+    }
+    catch(err){
+        const result: ReadResult = {error: "" + err};
+        return result;
+    }
+}
+
+interface EditInput {
+    old_string: string;
+    new_string: string;
+}
+
+async function handleEditMethod(cwd: string, path: string, content: string, params: Map<string, string>): Promise<EditResult> {
+    try{
+        const imput = JSON.parse(content) as EditInput;
+        const replaceAllParam = params.get("replace_all");
+        const oldString: string[] = imput.old_string.split("\n");
+        const newString: string[] = imput.new_string.split("\n");
+        const replaceAll: boolean = replaceAllParam?replaceAllParam == "true": false;
+        const pathSegments = parseSegments(cwd +path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace){
+            const relativePath = pathSegments.slice(1);
+            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+            if(directoryEntry && directoryEntry.handle.kind == "file"){
+                const fileHandle: FileSystemFileHandle = directoryEntry.handle;
+                const file = await fileHandle.getFile();
+                const lines = file.stream().pipeThrough(new TextDecoderStream());
+                const newConent: string[] = [];
+                let matchingLineIt = oldString.entries();
+                let matchedLines: string[] = [];
+                let matching: boolean = true;
+                for(const line in lines){
+                    if(matching){
+                        const matchingLine = matchingLineIt.next();
+                        if(matchingLine.value){
+                            if(line == matchingLine.value[1]){
+                                matchedLines.push(line);
+                            }
+                            else{
+                                for(const matchedLine in matchedLines){
+                                    newConent.push(matchedLine);
+                                }
+                                newConent.push(line);
+                                matchedLines = [];
+                                matchingLineIt = oldString.entries();
+                            }
+                        } // matched all line
+                        else{
+                            for(const newLine in newString){
+                                newConent.push(newLine);
+                            }
+                            if(replaceAll){
+                                matchedLines = [];
+                                matchingLineIt = oldString.entries();
+                            }
+                            else{
+                                matching = false;
+                            }
+                        }
+                    }
+                    else{
+                        newConent.push(line);
+                    }
+                }
+                const writable = await fileHandle.createWritable();
+                await writable.write(newConent.join("\n")).finally(() => writable.close());
+            }
+        }
+        throw new Error("Path '" + path + "' not found.");
+    }
+    catch(err) {
+        const result: EditResult = {error: "" + err};
+        return result;
+    }
+}
+
+async function handleDeleteMethod(cwd: string, path: string): Promise<void> {
+    const pathSegments = parseSegments(cwd + path);
+    const workspace = await getWorkspace(pathSegments);
+    if(workspace){
+        const relativePath = pathSegments.slice(1);
+        const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+        if(directoryEntry){
+            await directoryEntry.directory.removeEntry(directoryEntry.name, {recursive: true});
+            return;
+        }
+    }
+    throw new Error("Path '" + path + "' not found.");
+}
+
+async function callExtensionReadMethod(path: string, context?: HostRequestContext): Promise<string> {
+    const url = new URL(path);
+    const cwd = url.hostname;
+    const method = url.protocol.replaceAll(":", "");
+    const target_path = url.pathname;
+    const params = new Map<string, string>(url.searchParams.entries())
+    console.log("cwd:", cwd, "method:", method, "path:", target_path, "params:", params);
+    console.log("agent id:", context?.agentId, "session id:", context?.sessionId, "request id:", context?.requestId);
+    let result = new Object();
+    switch(method){
+        case "ls":
+            result = await handleLSMethod(cwd, target_path);
+            break;
+        case "read":
+            result = await handleReadMethod(cwd, target_path, params);
+            break;
+    }
+    return JSON.stringify(result);
+}
+
+async function callExtensionWriteMethod(path: string, content: string, context?: HostRequestContext): Promise<void> {
+    const url = new URL(path);
+    const cwd = url.hostname;
+    const method = url.protocol.replaceAll(":", "");
+    const target_path = url.pathname;
+    const params = new Map<string, string>(url.searchParams.entries())
+    console.log("cwd:", cwd, "method:", method, "path:", target_path, "params:", params);
+    console.log("agent id:", context?.agentId, "session id:", context?.sessionId, "request id:", context?.requestId);
+    switch(method){
+        case "edit":
+            await handleEditMethod(cwd, target_path, content, params);
+            break;
+        case "delete":
+            await handleDeleteMethod(cwd, target_path);
+            break;
+    }
+}
+
+async function readFileContent(path: string, context?: HostRequestContext): Promise<string> {
+    if(isExtensionMethod(path)){
+        return await callExtensionReadMethod(path)
+    }
+    try{
+        console.log("[BEGIN]read file content:", path);
+        const pathSegments = parseSegments(path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace){
+            const relativePath = pathSegments.slice(1);
+            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+            if(directoryEntry && directoryEntry.handle.kind == "file"){
+                const fileHandle: FileSystemFileHandle = directoryEntry.handle;
+                const file = await fileHandle.getFile();
+                console.log("agent id:", context?.agentId);
+                console.log("session id:", context?.sessionId);
+                console.log("request id:", context?.requestId);
+                return file.text();
+            }
+        }
+        throw new Error("Path '" + path + "' not found.");
+    }
+    catch(err){
+        console.error("read file content error:", path, err);
+    }
+    finally{
+        console.log("[END]read file content:", path);
+    }
+    return "";
+}
+
+async function writeFileContent(path: string, content: string, context?: HostRequestContext): Promise<void> {
+    if(isExtensionMethod(path)){
+        return await callExtensionWriteMethod(path, content, context)
+    }
+    try {
+        console.log("[BEGIN]write file content:", path);
+        const pathSegments = parseSegments(path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace){
+            const relativePath = pathSegments.slice(1);
+            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+            if(directoryEntry){
+                if(directoryEntry.handle.kind == "file"){
+                    const fileHandle: FileSystemFileHandle = directoryEntry.handle;
+                    const writable = await fileHandle.createWritable();
+                    console.log("agent id:" + context?.agentId);
+                    console.log("session id:" + context?.sessionId);
+                    console.log("request id:" + context?.requestId);
+                    return writable.write(content).finally(() => writable.close());
+                }
+            }
+        }
+    }
+    catch(err){
+        console.error("write file content error:", path, err);
+    }
+    finally{
+        console.log("[END]write file content:", path);
+    }
+}
+
+async function resolveWorkspaceHandle(directoryHandle: FileSystemDirectoryHandle): Promise<string> {
+    let workspaceName = directoryHandle.name;
+    let index = 0;
+    let handle = directoryHandle;
+    const workspaceHandles = await getHandles();
+    for(const [name, workspaceHandle] of workspaceHandles){
+        if(name == workspaceName){
+            index++;
+        }
+        const relativeSegments = await workspaceHandle.resolve(handle);
+        if(relativeSegments && relativeSegments.length > 0){
+            handle = workspaceHandle;
+        }
+    }
+    if(index > 0){
+        workspaceName += ("(" + index + ")");
+    }
+    await setHandle(workspaceName, directoryHandle);
+    return workspaceName;
+}
+
+export async function showDirectoryPicker(): Promise<string | null> {
+    try {
+        console.log("[BEGIN]show directory picker");
+        const directoryHandle = await window.showDirectoryPicker({
+            mode: "readwrite"
+        });
+        const name = await resolveWorkspaceHandle(directoryHandle);
+        console.log("directory name:", name);
+        return name;
+    }
+    catch (err) {
+        console.error("show directory picker error", err);
+        return null;
+    }
+    finally {
+        console.log("[END]show directory picker");
+    }
+}
+
+export async function showFilePicker(): Promise<string | null> {
+    try{
+        console.log("[BEGIN]show file picker");
+        const fileHandles = await window.showOpenFilePicker();
+        const file = await fileHandles[0].getFile();
+        console.log("file name:", file.name);
+        return file.name;
+    }
+    catch(err){
+        console.error("show file picker error", err);
+        return null;
+    }
+    finally {
+        console.log("[END]show file picker");
+    }
+}
+
+export function createFileSystem(): FileSystem {
+    return {
+        readDirectory: readDirectory,
+        readFileContent: readFileContent,
+        writeFileContent: writeFileContent,
+    };
+}

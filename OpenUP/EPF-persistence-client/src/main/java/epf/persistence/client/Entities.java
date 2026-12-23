@@ -4,7 +4,6 @@ import java.io.InputStream;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.MatrixParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -27,8 +26,6 @@ public interface Entities {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     Response persist(
-    		@MatrixParam(Naming.Management.TENANT)
-    		final String tenant,
     		@PathParam(Naming.Persistence.Client.SCHEMA)
             @NotBlank
             final String schema,
@@ -72,8 +69,6 @@ public interface Entities {
     @Path("{schema}/{entity}/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
     Response merge(
-    		@MatrixParam(Naming.Management.TENANT)
-    		final String tenant,
     		@PathParam(Naming.Persistence.Client.SCHEMA)
             @NotBlank
             final String schema,
@@ -120,8 +115,6 @@ public interface Entities {
     @DELETE
     @Path("{schema}/{entity}/{id}")
     Response remove(
-    		@MatrixParam(Naming.Management.TENANT)
-    		final String tenant,
     		@PathParam(Naming.Persistence.Client.SCHEMA)
             @NotBlank
             final String schema,

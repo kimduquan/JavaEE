@@ -14,6 +14,68 @@ public interface Naming {
 	/**
 	 * 
 	 */
+	String AGENT = "agent";
+	
+	/**
+	 * 
+	 */
+	interface Agent {
+		
+		/**
+		 * 
+		 */
+		String PLAN = "plan";
+		
+		/**
+		 * 
+		 */
+		String DO = "do";
+		
+		/**
+		 * 
+		 */
+		String CHECK = "check";
+		
+		/**
+		 * 
+		 */
+		String ACT = "act";
+		
+		/**
+		 * 
+		 */
+		String AUTO = "auto";
+		
+		/**
+		 * 
+		 */
+		String SUPERVISOR = "supervisor";
+		
+		/**
+		 * 
+		 */
+		String TYPE = "type";
+		
+		/**
+		 * 
+		 */
+		interface Prompt {
+			
+			/**
+			 * 
+			 */
+			String PROMPT_DIR = "prompts";
+			
+			/**
+			 * 
+			 */
+			String PROMPT_EXT = ".md";
+		}
+	}
+	
+	/**
+	 * 
+	 */
 	String BATCH = "batch";
 	
 	/**
@@ -261,22 +323,11 @@ public interface Naming {
 	     * 
 	     */
 	    String FILE_URL = "epf.file.url";
-		
-	    /**
-	     * 
-	     */
-	    String ROOT = "epf.file.root";
 	    
 	    /**
 	     * 
 	     */
-	    interface Cache {
-	    	
-	    	/**
-		     * 
-		     */
-		    String ROOT = "epf.file.cache.root";
-	    }
+	    String BUCKET_NAME = "epf.file.bucket.name";
 	}
 	
 	/**
@@ -502,12 +553,93 @@ public interface Naming {
 		/**
 		 * 
 		 */
-		String TENANT = "tenant";
+		String ORGANIZATION = "organization";
+		
+		/**
+		 * 
+		 */
+		String SESSION = "session";
+		
+		/**
+		 * 
+		 */
+		String ORGANIZATION_MANAGEMENT = "epf-management-organization";
 		
 		/**
 		 *
 		 */
-		String MANAGEMENT_TENANT = "epf.management.tenant";
+		String MANAGEMENT_ORGANIZATION = "epf.management.organization";
+		
+		/**
+		 * 
+		 */
+		String ORGANIZATION_DOMAIN = "epf.management.organization.domain";
+		
+		/**
+		 * 
+		 */
+		interface Internal {
+			
+			/**
+			 * 
+			 */
+			String AUTH_CLIENT_ID = "epf.management.auth.client.id";
+			
+			/**
+			 * 
+			 */
+			String AUTH_CLIENT_SECRET = "epf.management.auth.client.secret";
+			
+			/**
+			 * 
+			 */
+			String MANAGEMENT_AUTH = "epf-management-auth";
+			
+			/**
+			 * 
+			 */
+			String MANAGEMENT_ADMIN = "epf-management-admin";
+			
+			/**
+			 * 
+			 */
+			String PERSISTENCE_MANAGEMENT = "epf-persistence-management";
+			
+			/**
+			 * 
+			 */
+			String PERSISTENCE_MANAGEMENT_SECRET = "epf.management.persistence.secret";
+			
+			/**
+			 * 
+			 */
+			String PERSISTENCE_TEMPLATE = "epf.management.persistence.template";
+			
+			/**
+			 * 
+			 */
+			String PERSISTENCE_DATASOURCE_HOST = "epf.management.persistence.datasource.host";
+			
+			/**
+			 * 
+			 */
+			String PERSISTENCE_DATASOURCE_PORT = "epf.management.persistence.datasource.port";
+			
+			/**
+			 * 
+			 */
+			String QUERY_DATASOURCE_HOST = "epf.management.query.datasource.host";
+			
+			/**
+			 * 
+			 */
+			String QUERY_DATASOURCE_PORT = "epf.management.query.datasource.port";
+			
+			/**
+			 * 
+			 */
+			String PAYMENT_MANAGEMENT_SECRET = "epf.management.payment.secret";
+		}
 	}
 	
 	/**
@@ -588,6 +720,27 @@ public interface Naming {
 	/**
 	 * 
 	 */
+	String PAYMENT = "payment";
+	
+	/**
+	 * 
+	 */
+	interface Payment {
+		
+		/**
+		 * 
+		 */
+		String PRODUCT_ID = "epf.payment.product.id";
+		
+		/**
+		 * 
+		 */
+		String TRIAL_PERIOD_DAYS = "epf.payment.trial.period.days";
+	}
+	
+	/**
+	 * 
+	 */
 	String PERSISTENCE = "persistence";
 	
 	/**
@@ -624,7 +777,12 @@ public interface Naming {
 		/**
 		 * 
 		 */
-		String ENTITY_LISTENERS = "persistence";
+		String PERSISTENCE_EVENT = "epf-persistence-event";
+		
+		/**
+		 * 
+		 */
+		String PERSISTENCE_CONFIG = "epf-persistence";
 		
 		/**
 		 * @author PC
@@ -667,11 +825,39 @@ public interface Naming {
 		 * @author PC
 		 *
 		 */
+		/**
+		 * 
+		 */
 		interface Internal {
 			/**
 			 * 
 			 */
 			String SCHEMA = "epf.persistence.schema";
+			
+			/**
+			 * 
+			 */
+			String TRANSACTION_CACHE = "epf-persistence-transaction-cache";
+			
+			/**
+			 * 
+			 */
+			String JDBC_URL_FORMAT = "epf.datasource.jdbc.url.format";
+			
+			/**
+			 * 
+			 */
+			String CONNECTION_POOL_SIZE = "epf.datasource.connection.pool.size";
+			
+			/**
+			 * 
+			 */
+			String DEFAULT_USER = "epf.datasource.user.default";
+			
+			/**
+			 * 
+			 */
+			String DEFAULT_PASSWORD = "epf.datasource.password.default";
 		}
 	}
 	
@@ -721,10 +907,55 @@ public interface Naming {
 		/**
 		 * 
 		 */
+		String ENTITY = "entity";
+		
+		/**
+		 * 
+		 */
+		String ID = "id";
+		
+		/**
+		 * 
+		 */
+		String CRITERIA = "criteria";
+		
+		/**
+		 *
+		 */
+		String COUNT = "count";
+		
+		/**
+		 * 
+		 */
 		String SEARCH = "search";
+		
+		/**
+		 * 
+		 */
+		String PERSISTENCE_CACHE = "epf-persistence";
+		
+		/**
+		 * 
+		 */
+		String PERSISTENCE_COUNT_CACHE = "epf-persistence-count";
+		
+		/**
+		 * 
+		 */
+		String QUERY_COUNT_CACHE = "epf-query-count";
+		
+		/**
+		 * 
+		 */
+		String QUERY_CACHE = "epf-query";
+		
+		/**
+		 * 
+		 */
+		String QUERY_CONFIG = "epf-query";
 
 		/**
-		 * @author PC
+		 *
 		 *
 		 */
 		interface Client {
@@ -954,6 +1185,11 @@ public interface Naming {
 		 */
 		String SCHEMA_URL = "epf.schema.url";
 		
+		/**
+		 * 
+		 */
+		String SCHEMA_CONFIG = "epf-schema";
+		
 	}
 	
 	/**
@@ -1138,6 +1374,11 @@ public interface Naming {
 	    	String AUTH_URL = "epf.security.auth.url";
 	    	
 	    	/**
+	    	 * 
+	    	 */
+	    	String CLIENT = "epf.security.auth.client";
+	    	
+	    	/**
 	    	 *
 	    	 */
 	    	String GOOGLE = "google";
@@ -1181,6 +1422,21 @@ public interface Naming {
 	    	 * 
 	    	 */
 	    	String FACEBOOK_CLIENT_SECRET = "epf.security.auth.openid.client.secret.facebook";
+	    	
+	    	/**
+	    	 * 
+	    	 */
+	    	String GRANT_TYPE = "epf.security.auth.grant_type";
+	    	
+	    	/**
+	    	 * 
+	    	 */
+	    	String CLIENT_ID = "epf.security.auth.client_id";
+	    	
+	    	/**
+	    	 * 
+	    	 */
+	    	String CLIENT_SECRET = "epf.security.auth.client_secret";
 	    }
 	    
 	    /**
@@ -1278,6 +1534,20 @@ public interface Naming {
 	     */
 	    String SECURITY_WEB_APP_URL = "epf.security.webapp.url";
 	    
+	    interface Internal {
+		    
+		    /**
+		     * 
+		     */
+		    String CALLBACK = "/Callback";
+		    
+		    /**
+		     * 
+		     */
+		    String LOGOUT = "/Logout";
+	    	
+	    }
+	    
 	    /**
 	     * @author PC
 	     *
@@ -1300,6 +1570,14 @@ public interface Naming {
 	    	 * 
 	    	 */
 	    	String LOGIN = "/login";
+	    }
+	    
+	    interface View {
+	    	
+	    	/**
+	    	 * 
+	    	 */
+	    	String DEFAULT_VIEW = "default_view";
 	    }
 	}
 	

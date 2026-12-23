@@ -1,16 +1,20 @@
 package epf.query;
 
 import java.util.List;
-import java.util.Optional;
+import org.eclipse.microprofile.jwt.JsonWebToken;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.metamodel.EntityType;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HEAD;
 import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.PATCH;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -19,106 +23,98 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.PathSegment;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.ResponseBuilder;
-import jakarta.ws.rs.core.SecurityContext;
-import org.eclipse.microprofile.health.Readiness;
-import org.eclipse.microprofile.jwt.JsonWebToken;
-import epf.management.util.TenantUtil;
+import epf.management.util.OrganizationUtil;
 import epf.naming.Naming;
-import epf.naming.Naming.Query.Client;
-import epf.query.client.EntityId;
-import epf.query.internal.EntityCache;
-import epf.query.internal.QueryCache;
-import epf.query.persistence.QueryPersistence;
-import epf.query.util.LinkUtil;
+import epf.persistence.util.EntityTypeUtil;
+import epf.query.cache.CacheEntry;
+import epf.query.cache.PersistenceCache;
+import epf.query.cache.QueryCache;
+import epf.query.schema.NativeQuery;
+import epf.query.schema.ResultList;
+import epf.query.schema.SingleResult;
 import io.smallrye.common.annotation.RunOnVirtualThread;
 
 @ApplicationScoped
 @Path(Naming.QUERY)
 public class Query {
-
-	@Inject @Readiness
-	transient EntityCache entityCache;
 	
-	@Inject @Readiness
+	@Inject
+	transient EntityManager manager;
+	
+	@Inject
 	transient QueryCache queryCache;
 	
-	@Inject @Readiness
-	transient QueryPersistence persistence;
-	
 	@Inject
-	transient Search search;
-	
-	@Inject
-	transient JsonWebToken jwt;
+	transient PersistenceCache persistenceCache;
 	
 	@GET
-    @Path(Naming.Query.Client.ENTITY_PATH)
+    @Path("entity/{schema}/{entity}/{id}")
 	@Produces(MediaType.APPLICATION_JSON)
 	@RunOnVirtualThread
     public Response getEntity(
-    		@PathParam(Naming.Query.Client.SCHEMA)
+    		@PathParam(Naming.SCHEMA)
             @NotNull
             @NotBlank
             final String schema,
-            @PathParam(Naming.Query.Client.ENTITY)
+            @PathParam(Naming.Query.ENTITY)
             @NotNull
             @NotBlank
             final String name,
-            @PathParam(Naming.Query.Client.ID)
+            @PathParam(Naming.Query.ID)
             @NotNull
             @NotBlank
-            final String entityId
-            ) {
-		final String tenant = TenantUtil.getTenantId(jwt);
-		final Optional<Object> entity = entityCache.getEntity(tenant, schema, name, entityId);
-		return Response.ok(entity.orElseThrow(NotFoundException::new)).build();
+            final String id,
+            @Context
+            final JsonWebToken jwt) throws Exception {
+		final String organizationId = OrganizationUtil.getOrganizationId(jwt).orElseThrow(ForbiddenException::new);
+		final EntityType<?> entityType = EntityTypeUtil.findEntityType(manager.getMetamodel(), schema, name).orElseThrow(NotFoundException::new);
+		final CacheEntry entry = queryCache.getEntity(organizationId, schema, name, id, entityType);
+		return Response.ok(entry.getValue()).build();
 	}
 
 	@HEAD
 	@Path("entity/{schema}/{entity}")
 	@RunOnVirtualThread
     public Response countEntity(
-    		@PathParam(Naming.Query.Client.SCHEMA)
+    		@PathParam(Naming.SCHEMA)
             @NotNull
             @NotBlank
             final String schema,
-            @PathParam(Naming.Query.Client.ENTITY)
+            @PathParam(Naming.Query.ENTITY)
             @NotNull
             @NotBlank
-            final String entity
-            ) {
-		final String tenant = TenantUtil.getTenantId(jwt);
-		final Optional<Integer> count = queryCache.countEntity(tenant, schema, entity);
-		if(count.isPresent()) {
-			return Response.ok().header(Client.ENTITY_COUNT, count.get()).build();
-		}
-		throw new NotFoundException();
+            final String name,
+            @Context
+            final JsonWebToken jwt) throws Exception {
+		final String organizationId = OrganizationUtil.getOrganizationId(jwt).orElseThrow(ForbiddenException::new);
+		final EntityType<?> entityType = EntityTypeUtil.findEntityType(manager.getMetamodel(), schema, name).orElseThrow(NotFoundException::new);
+		final Long count = queryCache.countEntity(organizationId, schema, name, entityType);
+		return Response.ok().header(Naming.Query.COUNT, count).build();
 	}
 
 	@GET
     @Path("query/{schema}/{criteria: .+}")
     @Produces(MediaType.APPLICATION_JSON)
 	@RunOnVirtualThread
-	public Response executeQuery(
-    		@PathParam(Naming.Query.Client.SCHEMA)
+	public Response executeCriteriaQuery(
+    		@PathParam(Naming.SCHEMA)
             @NotBlank
             final String schema,
-            @PathParam("criteria")
+            @PathParam(Naming.Query.CRITERIA)
             final List<PathSegment> paths,
             @QueryParam(Naming.Query.Client.FIRST)
             final Integer firstResult,
             @QueryParam(Naming.Query.Client.MAX)
             final Integer maxResults,
-            @Context
-            final SecurityContext context,
             @QueryParam(Naming.Query.Client.SORT)
-    		final List<String> sort
-            ) throws Exception {
+    		final List<String> sort,
+            @Context
+            final JsonWebToken jwt) throws Exception {
+		final String organizationId = OrganizationUtil.getOrganizationId(jwt).orElseThrow(ForbiddenException::new);
 		if(!paths.isEmpty()) {
-			final String tenant = TenantUtil.getTenantId(jwt);
-			final List<?> resultList = persistence.executeQuery(tenant, paths, firstResult, maxResults, context, sort);
-			return Response.ok(resultList).header(Client.ENTITY_COUNT, resultList.size()).build();
+			final List<?> queryResult = queryCache.executeCriteriaQuery(organizationId, schema, paths.toArray(new PathSegment[0]), firstResult, maxResults, sort.toArray(new String[0]));
+			persistenceCache.clearCountCriteriaQuery(organizationId, schema, paths.toArray(new PathSegment[0]));
+			return Response.ok(queryResult).header(Naming.Query.COUNT, queryResult.size()).build();
 		}
 		throw new NotFoundException();
 	}
@@ -126,39 +122,48 @@ public class Query {
 	@HEAD
     @Path("query/{schema}/{criteria: .+}")
 	@RunOnVirtualThread
-	public Response executeCountQuery(
-    		@PathParam(Naming.Query.Client.SCHEMA)
+	public Response executeCountCriteriaQuery(
+    		@PathParam(Naming.SCHEMA)
             @NotBlank
             final String schema,
-            @PathParam("criteria")
+            @PathParam(Naming.Query.CRITERIA)
             final List<PathSegment> paths,
             @Context
-            final SecurityContext context
-            ) throws Exception {
-		if(!paths.isEmpty()) {
-			final String tenant = TenantUtil.getTenantId(jwt);
-			final Object count = persistence.executeCountQuery(tenant, paths, context);
-	    	return Response.ok().header(Client.ENTITY_COUNT, count).build();
-		}
-		throw new NotFoundException();
-	}
-
-	@PATCH
-    @Path(Naming.Query.Client.ENTITY)
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-	@RunOnVirtualThread
-    public Response fetchEntities(
-    		final List<EntityId> entityIds) {
-		final String tenant = TenantUtil.getTenantId(jwt);
-		final List<Object> entities = entityCache.getEntities(tenant, entityIds);
-		ResponseBuilder response = Response.ok(entities).header(Client.ENTITY_COUNT, entities.size());
-		response = LinkUtil.links(response, "", entityIds);
-		return response.build();
+            final JsonWebToken jwt) throws Exception {
+		final String organizationId = OrganizationUtil.getOrganizationId(jwt).orElseThrow(ForbiddenException::new);
+		final Long count = queryCache.executeCountCriteriaQuery(organizationId, schema, paths.toArray(new PathSegment[0]));
+    	return Response.ok().header(Naming.Query.COUNT, count).build();
 	}
 	
-	@Path(Naming.Query.SEARCH)
-	public Search getSearch() {
-		return search;
+	@POST
+	@Path("query/result")
+	@Produces(MediaType.APPLICATION_JSON)
+	@Consumes(MediaType.APPLICATION_JSON)
+	@RunOnVirtualThread
+	public Response executeQuerySingleResult(
+			@Context
+            final JsonWebToken jwt,
+            @Valid
+            final NativeQuery query) throws Exception {
+		final SingleResult singleResult = queryCache.executeQuerySingleResult(query);
+		return Response.ok(singleResult).build();
+	}
+	
+	@POST
+	@Path("query/results")
+	@Produces(MediaType.APPLICATION_JSON)
+	@Consumes(MediaType.APPLICATION_JSON)
+	@RunOnVirtualThread
+	public Response executeQueryResultList(
+			@Context
+            final JsonWebToken jwt,
+            @QueryParam(Naming.Query.Client.FIRST)
+            final Integer firstResult,
+            @QueryParam(Naming.Query.Client.MAX)
+            final Integer maxResults,
+            @Valid 
+            final NativeQuery query) throws Exception {
+		final ResultList resultList = queryCache.executeQueryResultList(query, firstResult, maxResults);
+		return Response.ok(resultList).build();
 	}
 }

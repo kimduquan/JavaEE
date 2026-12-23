@@ -22,7 +22,6 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientBuilder;
@@ -32,7 +31,6 @@ import jakarta.ws.rs.core.Link;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.ResponseBuilder;
-import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.UriInfo;
 import jakarta.ws.rs.HttpMethod;
 import org.eclipse.microprofile.health.Readiness;
@@ -46,6 +44,7 @@ import epf.gateway.util.RequestUtil;
 import epf.gateway.util.ResponseUtil;
 import epf.gateway.util.StreamClient;
 import epf.gateway.util.Streaming;
+import epf.management.util.OrganizationUtil;
 import epf.naming.Naming;
 import epf.util.io.InputStreamUtil;
 import epf.util.logging.LogManager;
@@ -62,17 +61,17 @@ public class Application {
     transient Registry registry;
     
     @Inject
-    transient Security security;
+    transient Concurrent concurrent;
     
     @Inject
-    transient Concurrent concurrent;
+    transient dev.openfeature.sdk.Client feature;
     
     @PostConstruct
     protected void postConstruct() {
     	final Optional<URI> uri = registry.lookup(Naming.CONCURRENT);
     	try {
-    		LOGGER.info("connect to server:" + uri.get());
-			concurrent.connectToServer(uri.get());
+    		LOGGER.info("connect to server:" + uri.get().resolve(Naming.Concurrent.SYNCHRONIZED));
+			concurrent.connectToServer(uri.get().resolve(Naming.Concurrent.SYNCHRONIZED));
 		} 
     	catch (Exception e) {
 			LOGGER.log(Level.SEVERE, "postConstruct", e);
@@ -110,19 +109,17 @@ public class Application {
             final UriInfo uriInfo,
             final jakarta.ws.rs.core.Request req,
             final InputStream body) throws Exception {
-    	if(jwt != null && !security.authenticate(jwt, uriInfo)) {
-    		throw new NotAuthorizedException(Response.status(Status.UNAUTHORIZED));
-    	}
     	final URI serviceUrl = registry.lookup(service).orElseThrow(NotFoundException::new);
+    	final Optional<String> organizationId = OrganizationUtil.getOrganizationId(jwt);
     	final Client client = ClientBuilder.newClient();
-    	final RequestBuilder builder = new RequestBuilder(client, serviceUrl, req.getMethod(), headers, uriInfo, body, true);
+    	final RequestBuilder builder = new RequestBuilder(feature, client, serviceUrl, req.getMethod(), headers, uriInfo, body, true, organizationId);
     	Response response = builder.build();
     	final Optional<Object> entity = HATEOAS.readEntity(response);
     	if(isSuccessful(response)) {
         	final Link self = HATEOAS.selfLink(uriInfo, req, service);
         	final boolean isPartial = isPartial(response);
         	final MediaType mediaType = response.getMediaType();
-        	response = buildLinkRequests(client, response, entity, mediaType, headers, self, isPartial);
+        	response = buildLinkRequests(client, feature, response, entity, mediaType, headers, self, isPartial, organizationId);
     	}
     	response = ResponseUtil.buildResponse(response, entity, uriInfo.getBaseUri());
     	client.close();
@@ -228,7 +225,7 @@ public class Application {
 		}
     }
     
-    private Response buildLinkRequests(final Client client, final Response response, final Optional<Object> entity, final MediaType mediaType, final HttpHeaders headers, final Link self, final boolean isPartial) throws Exception {
+    private Response buildLinkRequests(final Client client, final dev.openfeature.sdk.Client feature, final Response response, final Optional<Object> entity, final MediaType mediaType, final HttpHeaders headers, final Link self, final boolean isPartial, final Optional<String> organizationId) throws Exception {
     	Response prevLinkResponse = response;
     	Optional<Object> prevLinkEntity = entity;
     	MediaType prevMediaType = mediaType;
@@ -264,7 +261,7 @@ public class Application {
     				streams.put(volatile_.get(), linkStream);
     			}
     			else {
-        			Response linkResponse = HATEOAS.buildLinkRequest(client, serviceUrl, headers, prevLinkResponse, prevLinkEntity, prevMediaType, targetLink);
+        			Response linkResponse = HATEOAS.buildLinkRequest(client, serviceUrl, feature, headers, prevLinkResponse, prevLinkEntity, prevMediaType, targetLink, organizationId);
         			if(isSuccessful(linkResponse)) {
         				final boolean isPartialLink = isPartial(linkResponse);
         				if(HATEOAS.hasEntity(link)) {
@@ -272,7 +269,7 @@ public class Application {
             				prevMediaType = linkResponse.getMediaType();
         				}
         				
-        				linkResponse = buildLinkRequests(client, linkResponse, prevLinkEntity, prevMediaType, headers, targetLink, isPartialLink);
+        				linkResponse = buildLinkRequests(client, feature, linkResponse, prevLinkEntity, prevMediaType, headers, targetLink, isPartialLink, organizationId);
         				
         				if(isSuccessful(linkResponse)) {
                 			linkResponses.add(linkResponse);

@@ -9,9 +9,6 @@
   </parent>
   <artifactId>EPF-workflow</artifactId>
   <name>Eclipse Process Framework Workflow</name>
-  <properties>
-    <maven.compiler.release>21</maven.compiler.release>
-  </properties>
   <dependencies>
     <dependency>
       <groupId>io.quarkus</groupId>
@@ -50,10 +47,6 @@
       <artifactId>quarkus-websockets-client</artifactId>
     </dependency>
     <dependency>
-	    <groupId>com.hazelcast</groupId>
-	    <artifactId>quarkus-hazelcast-client</artifactId>
-	</dependency>
-    <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-arc</artifactId>
     </dependency>
@@ -71,9 +64,17 @@
 	</dependency>
 	
 	<dependency>
+		<groupId>javax.cache</groupId>
+		<artifactId>cache-api</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>org.eclipse.jnosql.mapping</groupId>
+	    <artifactId>jnosql-mapping-reflection</artifactId>
+	</dependency>
+	<dependency>
 		<groupId>com.hazelcast</groupId>
 		<artifactId>hazelcast</artifactId>
-		<version>5.2.5</version>
+		<version>5.5.0</version>
 	</dependency>
 	
 	<dependency>

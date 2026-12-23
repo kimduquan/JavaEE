@@ -29,7 +29,7 @@ num_tokens: 256
 workdir: '/bitnami/scylladb/data'
 
 # Directory where Scylla should store data on disk.
-data_file_directories:
+# data_file_directories:
   - /bitnami/scylladb/data/data
 #    - /var/lib/scylla/data
 
@@ -130,11 +130,11 @@ native_shard_aware_transport_port: 19042
 # for native_transport_port. Setting native_transport_port_ssl to a different value
 # from native_transport_port will use encryption for native_transport_port_ssl while
 # keeping native_transport_port unencrypted.
-# native_transport_port_ssl: 9142
+#native_transport_port_ssl: 9142
 
 # Like native_transport_port_ssl, but clients are forwarded to specific shards, based on the
 # client-side port numbers.
-# native_shard_aware_transport_port_ssl: 19142
+#native_shard_aware_transport_port_ssl: 19142
 
 # How long the coordinator should wait for read operations to complete
 read_request_timeout_in_ms: 5000
@@ -198,7 +198,7 @@ cas_contention_timeout_in_ms: 1000
 #
 # You can use a custom Snitch by setting this to the full class name
 # of the snitch, which will be assumed to be on your classpath.
-endpoint_snitch: 'SimpleSnitch'
+endpoint_snitch: SimpleSnitch
 
 # The address or interface to bind the native transport server to.
 #
@@ -245,7 +245,11 @@ batch_size_fail_threshold_in_kb: 1024
 # - com.scylladb.auth.TransitionalAuthenticator requires username/password pair
 #   to authenticate in the same manner as PasswordAuthenticator, but improper credentials
 #   result in being logged in as an anonymous user. Use for upgrading clusters' auth.
-authenticator: 'AllowAllAuthenticator'
+# - com.scylladb.auth.SaslauthdAuthenticator outsources authentication to a running saslauthd
+#   daemon. When using this authenticator, you must set the saslauthd_socket_path property to the
+#   Unix domain socket on which saslauthd is listening.
+authenticator: AllowAllAuthenticator
+# saslauthd_socket_path: /var/state/saslauthd/mux
 
 # Authorization backend, implementing IAuthorizer; used to limit access/provide permissions
 # Out of the box, Scylla provides org.apache.cassandra.auth.{AllowAllAuthorizer,
@@ -257,7 +261,7 @@ authenticator: 'AllowAllAuthenticator'
 # - com.scylladb.auth.TransitionalAuthorizer wraps around the CassandraAuthorizer, using it for
 #   authorizing permission management. Otherwise, it allows all. Use for upgrading
 #   clusters' auth.
-authorizer: 'AllowAllAuthorizer'
+authorizer: AllowAllAuthorizer
 
 # initial_token allows you to specify tokens manually.  While you can use # it with
 # vnodes (num_tokens > 1, above) -- in which case you should provide a 
@@ -274,9 +278,8 @@ broadcast_rpc_address: 'scylladb-0'
 # Uncomment to enable experimental features
 # experimental_features:
 #     - udf
-#     - alternator-streams
-#     - broadcast-tables
-#     - keyspace-storage-options
+#     - strongly-consistent-tables
+#     - logstor
 
 # The directory where hints files are stored if hinted handoff is enabled.
 hints_directory: '/bitnami/scylladb/data/hints'
@@ -296,13 +299,11 @@ hints_directory: '/bitnami/scylladb/data/hints'
 # max_hint_window_in_ms: 10800000 # 3 hours
 
 
-# Validity period for permissions cache (fetching permissions can be an
-# expensive operation depending on the authorizer, CassandraAuthorizer is
-# one example). Defaults to 10000, set to 0 to disable.
+# Validity period for authorized statements cache. Defaults to 10000, set to 0 to disable.
 # Will be disabled automatically for AllowAllAuthorizer.
 # permissions_validity_in_ms: 10000
 
-# Refresh interval for permissions cache (if enabled).
+# Refresh interval for authorized statements cache.
 # After this interval, cache entries become eligible for refresh. Upon next
 # access, an async reload is scheduled and the old value returned until it
 # completes. If permissions_validity_in_ms is non-zero, then this also must have
@@ -371,7 +372,16 @@ storage_port: 7000
 # or dropping of column families. The STRONGLY advised default of true 
 # should be used to provide data safety. If you set this flag to false, you will
 # lose data on truncation or drop.
-# auto_snapshot: true
+#
+# `auto_snapshot_ttl` specifies the time-to-live (TTL) for automatic snapshots in seconds.
+# A value of 0 means snapshots are kept indefinitely.
+# The auto-snapshot will be deleted automatically when it expires.
+# It is a good practice to set `auto_snapshot_ttl` to a reasonable time allowing backup
+# of the auto-snapshot, but to have a safety net that will automatically clean up stale snapshots
+# to reclaim their disk space.
+#
+auto_snapshot: true
+auto_snapshot_ttl: 864000
 
 # When executing a scan, within or across a partition, we need to keep the
 # tombstones seen in memory so we can return them to the coordinator, which
@@ -396,6 +406,21 @@ storage_port: 7000
 #      you can cache more hot rows
 # column_index_size_in_kb: 64
 
+# sstable format version for newly written sstables.
+# Currently allowed values are `me` and `mt`.
+# If not specified in the config, this defaults to `me`.
+#
+# The difference between `me` and `mt` are the data structures used
+# in the primary index.
+# In short, `mt` needs more CPU during sstable writes,
+# but should behave better during reads,
+# although it might behave worse for very long clustering keys.
+#
+# `mt` sstable format works even better with `column_index_size_in_kb` set to 1,
+# so keep those two settings in sync (either both set, or both unset).
+sstable_format: mt
+column_index_size_in_kb: 1
+
 # Auto-scaling of the promoted index prevents running out of memory
 # when the promoted index grows too large (due to partitions with many rows
 # vs. too small column_index_size_in_kb).  When the serialized representation
@@ -409,17 +434,42 @@ storage_port: 7000
 # Log a warning when writing partitions larger than this value
 # compaction_large_partition_warning_threshold_mb: 1000
 
+# Reject writes to partitions whose on-disk size exceeds this threshold (MB).
+# Set to 0 to disable.
+large_partition_fail_threshold_mb: 2000
+
 # Log a warning when writing rows larger than this value
 # compaction_large_row_warning_threshold_mb: 10
+
+# Reject writes to rows whose on-disk size exceeds this threshold (MB).
+# Set to 0 to disable.
+large_row_fail_threshold_mb: 20
 
 # Log a warning when writing cells larger than this value
 # compaction_large_cell_warning_threshold_mb: 1
 
+# Reject writes with cell value size exceeding this threshold (MB).
+# Set to 0 to disable.
+large_cell_fail_threshold_mb: 2
+
+# When true, soft limit violations detected by the coordinator-side large data
+# guardrail check are reported to the client as CQL warnings in the response
+# frame. When false, only server-side logging is performed.
+large_data_cql_warnings: true
+
 # Log a warning when row number is larger than this value
 # compaction_rows_count_warning_threshold: 100000
 
+# Reject writes to partitions whose on-disk row count exceeds this threshold.
+# Set to 0 to disable.
+rows_count_fail_threshold: 200000
+
 # Log a warning when writing a collection containing more elements than this value
 # compaction_collection_elements_count_warning_threshold: 10000
+
+# Reject writes to collections whose element count exceeds this threshold.
+# Set to 0 to disable.
+large_collection_elements_fail_threshold: 20000
 
 # How long the coordinator should wait for seq or index scans to complete
 # range_request_timeout_in_ms: 10000
@@ -470,13 +520,56 @@ keyfile: '/bitnami/scylladb/certs/tls.key'
 #    certficate_revocation_list: <not set>
 #    require_client_auth: False
 #    priority_string: <not set, use default>
+#    enable_session_tickets: <default true>
 
 # internode_compression controls whether traffic between nodes is
 # compressed.
 # can be:  all  - all traffic is compressed
 #          dc   - traffic between different datacenters is compressed
+#          rack - traffic between different racks is compressed
 #          none - nothing is compressed.
 # internode_compression: none
+
+# Enables inter-node traffic compression metrics (`scylla_rpc_compression_...`)
+# and enables a new implementation of inter-node traffic compressors,
+# capable of using zstd (in addition to the default lz4)
+# and shared dictionaries.
+# (Those features must still be enabled by other settings).
+# Has minor CPU cost.
+#
+# internode_compression_enable_advanced: false
+
+# Enables training of shared compression dictionaries on inter-node traffic.
+# New dictionaries are distributed throughout the cluster via Raft,
+# and used to improve the effectiveness of inter-node traffic compression
+# when `internode_compression_enable_advanced` is enabled.
+#
+# WARNING: this may leak unencrypted data to disk. The trained dictionaries
+# contain randomly-selected pieces of data written to the cluster.
+# When the Raft log is unencrypted, those pieces of data will be
+# written to disk unencrypted. At the moment of writing, there is no
+# way to encrypt the Raft log.
+# This problem is tracked by https://github.com/scylladb/scylla-enterprise/issues/4717.
+#
+# Can be:  never       - Dictionaries aren't trained by this node.
+#          when_leader - New dictionaries are trained by this node only if
+#                        it's the current Raft leader.
+#          always      - Dictionaries are trained by this node unconditionally.
+#
+# For efficiency reasons, training shouldn't be enabled on more than one node.
+# To enable it on a single node, one can let the cluster pick the trainer
+# by setting `when_leader` on all nodes, or specify one manually by setting `always`
+# on one node and `never` on others.
+# 
+# rpc_dict_training_when: never
+
+# A number in range [0.0, 1.0] specifying the share of CPU which can be spent
+# by this node on compressing inter-node traffic with zstd.
+#
+# Depending on the workload, enabling zstd might have a drastic negative
+# effect on performance, so it shouldn't be done lightly.
+#
+# internode_compression_zstd_max_cpu_fraction: 0.0
 
 # Enable or disable tcp_nodelay for inter-dc communication.
 # Disabling it will result in larger (but fewer) network packets being sent,
@@ -509,7 +602,7 @@ keyfile: '/bitnami/scylladb/certs/tls.key'
 # prometheus port
 # By default, Scylla opens prometheus API port on port 9180
 # setting the port to 0 will disable the prometheus API.
-prometheus_port: 0
+# prometheus_port: 9180
 #
 # prometheus address
 # Leaving this blank will set it to the same value as listen_address.
@@ -519,6 +612,61 @@ prometheus_port: 0
 # network, you can override prometheus_address explicitly - e.g., setting
 # it to 0.0.0.0 to listen on all interfaces.
 # prometheus_address: 1.2.3.4
+
+# audit settings
+# Table audit is enabled by default.
+# 'audit' config option controls if and where to output audited events:
+#   - "none": auditing is disabled
+#   - "table": save audited events in audit.audit_log column family (default)
+#   - "syslog": send audited events via syslog (depends on OS, but usually to /dev/log)
+audit: "table"
+#
+# List of statement categories that should be audited.
+audit_categories: "DCL,DDL,AUTH,ADMIN"
+#
+# List of tables that should be audited.
+# audit_tables: "<keyspace_name>.<table_name>,<keyspace_name>.<table_name>"
+#
+# List of keyspaces that should be fully audited.
+# All tables in those keyspaces will be audited
+# audit_keyspaces: "<keyspace_name>,<keyspace_name>"
+#
+# Granular audit rules for fine-grained, role-aware auditing.
+# Each rule is an object with four required fields:
+#   sinks: list of output targets ("table", "syslog")
+#   categories: list of statement categories to audit (QUERY, DML, DDL, DCL, AUTH, ADMIN)
+#   qualified_table_names: list of "keyspace.table" glob patterns (fnmatch with extended globs)
+#   roles: list of role name glob patterns (fnmatch with extended globs)
+# Note: an empty 'categories' or 'roles' list means the rule will never match
+# (it matches nothing, not everything).  An empty 'qualified_table_names' list
+# prevents matching for table-scoped categories (DML, DDL, QUERY), but has no
+# effect on table-independent categories (AUTH, ADMIN, DCL) — those bypass the
+# table filter entirely because they represent operations with no meaningful
+# keyspace/table context.
+# Rules can extend an audit configuration based on audit_categories,
+# audit_tables, or audit_keyspaces. They do not override those settings:
+# both mechanisms are evaluated independently, and the event is audited
+# if either one matches.
+# Prefer audit_rules for new configurations because they provide more
+# precise matching options, including table patterns and role patterns.
+# Each rule's sinks must be a subset of the global 'audit' config; a rule that
+# references a sink not enabled globally will log an error and events for that
+# sink will be silently dropped.
+# Requires 'audit' to be set to "table" or "syslog" (rules are ignored when audit="none").
+# Example:
+# audit_rules:
+#   - sinks: [table]
+#     categories: [DML, DDL]
+#     qualified_table_names: ["prod_ks.*"]
+#     roles: ["admin_*"]
+#   - sinks: [syslog]
+#     categories: [AUTH]
+#     qualified_table_names: []  # ignored for AUTH/ADMIN/DCL (table-independent)
+#     roles: ["*"]
+#
+# Overrides the Unix socket path used to connect to syslog. If left unset, it'll
+# use the default on the build system, which is usually "/dev/log"
+# audit_unix_socket_path: "/dev/log"
 
 # Distribution of data among cores (shards) within a node
 #
@@ -544,8 +692,11 @@ murmur3_partitioner_ignore_msb_bits: 12
 # Set to `false` to fall-back to the old algorithm.
 # enable_parallelized_aggregation: true
 
-# Time for which task manager task is kept in memory after it completes.
+# Time for which task manager task started internally is kept in memory after it completes.
 # task_ttl_in_seconds: 0
+
+# Time for which task manager task started by user is kept in memory after it completes.
+# user_task_ttl_in_seconds: 3600
 
 # In materialized views, restrictions are allowed only on the view's primary key columns.
 # In old versions Scylla mistakenly allowed IS NOT NULL restrictions on columns which were not part
@@ -579,10 +730,9 @@ maintenance_socket: ignore
 # e.g. for cloud users, for whom scylla's configuration should be changed only by support engineers.
 # live_updatable_config_params_changeable_via_cql: true
 
-# ****************
-# *  GUARDRAILS  *
-# ****************
-
+#
+# Guardrails options
+#
 # Guardrails to warn or fail when Replication Factor is smaller/greater than the threshold.
 # Please note that the value of 0 is always allowed,
 # which means that having no replication at all, i.e. RF = 0, is always valid.
@@ -592,7 +742,7 @@ maintenance_socket: ignore
 # minimum_replication_factor_warn_threshold:  3
 # maximum_replication_factor_warn_threshold: -1
 # maximum_replication_factor_fail_threshold: -1
-
+#
 # Guardrails to warn about or disallow creating a keyspace with specific replication strategy.
 # Each of these 2 settings is a list storing replication strategies considered harmful.
 # The replication strategies to choose from are:
@@ -604,19 +754,280 @@ maintenance_socket: ignore
 # replication_strategy_warn_list:
 #  - SimpleStrategy
 # replication_strategy_fail_list:
+#
+# Guardrail to enable the deprecated feature of CREATE TABLE WITH COMPACT STORAGE.
+# enable_create_table_with_compact_storage: false
+#
+# Guardrail to allow the deprecated SizeTieredCompactionStrategy to be named
+# when creating or altering a table or a materialized view. It is an alias of
+# IncrementalCompactionStrategy, which the table is compacted with either way,
+# so naming it returns a CQL warning. When disabled, naming it is an error.
+# This option will default to false in a future version.
+# allow_deprecated_size_tiered_compaction_strategy: true
+#
+# Guardrails to limit usage of selected consistency levels for writes.
+# Adding a warning to a CQL query response can significantly increase network
+# traffic and decrease overall throughput.
+# write_consistency_levels_warned: []
+# write_consistency_levels_disallowed: []
 
-# Enables the tablets feature.
+#
+# System information encryption settings
+#
+# If enabled, system tables that may contain sensitive information (system.batchlog,
+# system.paxos), hints files and commit logs are encrypted with the
+# encryption settings below.
+#
+# When enabling system table encryption on a node with existing data, run
+# `nodetool upgradesstables -a` on the listed tables to encrypt existing data.
+#
+# When tracing is enabled, sensitive info will be written into the tables in the
+# system_traces keyspace. Those tables should be configured to encrypt their data
+# on disk.
+#
+# It is recommended to use remote encryption keys from a KMIP server/KMS when using
+# Transparent Data Encryption (TDE) features.
+# Local key support is provided when a KMIP server/KMS is not available.
+#
+# See the scylla documentation for more info on available key providers and 
+# their properties.
+#
+# system_info_encryption:
+#   enabled: true
+#   cipher_algorithm: AES
+#   secret_key_strength: 128  
+#   key_provider: LocalFileSystemKeyProviderFactory
+#   secret_key_file: <key file>
+#
+# system_info_encryption:
+#   enabled: true
+#   cipher_algorithm: AES
+#   secret_key_strength: 128  
+#   key_provider: KmipKeyProviderFactory
+#   kmip_host: <kmip host group>
+#   template_name: <kmip key template name> (optional)
+#   key_namespace: <kmip key namespace> (optional)
+#
+
+#
+# The directory where system keys are kept
+# This directory should have 700 permissions and belong to the scylla user
+#
+# system_key_directory: /etc/scylla/conf/resources/system_keys
+#
+
+#
+# KMIP host(s).
+#
+# The unique name of kmip host/cluster that can be referenced in table schema.
+#
+# host.yourdomain.com={ hosts=[<host1>, <host2>...], keyfile=/path/to/keyfile, truststore=/path/to/truststore.pem, key_cache_millis=<cache ms>, timeout=<timeout ms> }:...
+#
+# The KMIP connection management only supports failover, so all requests will go through a
+# single KMIP server. There is no load balancing, as no KMIP servers (at the time of this writing)
+# support read replication, or other strategies for availability.
+#
+# Hosts are tried in the order they appear here. Add them in the same sequence they'll fail over in.
+# 
+# KMIP requests will fail over/retry 'max_command_retries' times (default 3)
+#
+# kmip_hosts:
+#   <name>:
+#       hosts: <address1[:port]> [, <address2[:port]>...]
+#       certificate: <identifying certificate> (optional)
+#       keyfile: <identifying key> (optional)
+#       truststore: <truststore for SSL connection> (optional)
+#       priority_string: <kmip tls priority string> (optional)
+#       username: <login> (optional>
+#       password: <password> (optional)
+#       max_command_retries: <int> (optional; default 3)
+#       key_cache_expiry: <key cache expiry period>
+#       key_cache_refresh: <key cache refresh/prune period>
+#   <name>:
+#       ...
+#
+
+#
+# KMS host(s).
+#
+# The unique name of kms host/account config that can be referenced in table schema.
+#
+# host.yourdomain.com={ endpoint=<http(s)://host[:port]>, aws_access_key_id=<AWS access id>, aws_secret_access_key=<AWS secret key>, aws_region=<AWS region>, master_key=<alias or id>, keyfile=/path/to/keyfile, truststore=/path/to/truststore.pem, key_cache_millis=<cache ms>, timeout=<timeout ms> }:...
+#
+# Actual connection can be either an explicit endpoint (<host>:<port>), or selected automatic via aws_region.
+# 
+# Authentication can be explicit with aws_access_key_id and aws_secret_access_key. Either secret or both can be omitted
+# in which case the provider will try to read them from AWS credentials in ~/.aws/credentials. If aws_profile is set, the
+# credentials in this section is used.
+#
+# master_key is an AWS KMS key id or alias from which all keys used for actual encryption of scylla data will be derived.
+# This key must be pre-created with access policy allowing the above AWS id Encrypt, Decrypt and GenerateDataKey operations.
+#
+# kms_hosts:
+#   <name>:
+#       endpoint: http(s)://<host>(:port) (optional)
+#       aws_region: <aws region> (optional)
+#       aws_access_key_id: <aws access key id> (optional)
+#       aws_secret_access_key: <aws secret access key> (optional)
+#       aws_profile: <aws credentials profile> (optional)
+#       aws_use_ec2_credentials: <bool> (default false) If true, KMS queries will use the credentials provided by ec2 instance role metadata as initial access key. 
+#       aws_use_ec2_region: <bool> (default false) If true, KMS queries will use the AWS region indicated by ec2 instance metadata
+#       aws_assume_role_arn: <aws role arn> (optional) If set, any KMS query will first attempt to assume this role. 
+#       master_key: <named KMS key for encrypting data keys> (required)
+#       certificate: <identifying certificate> (optional)
+#       keyfile: <identifying key> (optional)
+#       truststore: <truststore for SSL connection> (optional)
+#       priority_string: <kmip tls priority string> (optional)
+#       key_cache_expiry: <key cache expiry period>
+#       key_cache_refresh: <key cache refresh/prune period>
+#   <name>:
+#       ...
+#
+
+#
+# Azure Key Vault host(s).
+#
+# The unique name of azure host/account config that can be referenced in table schema.
+#
+# host.yourdomain.com={ azure_tenant_id=<the tenant hosting your service principal>, azure_client_id=<ID of your service principal>, azure_client_secret=<secret of the service principal>, azure_client_certificate_path=<path to PEM-encoded certificate and private key of the service principal>, master_key=<vault name>/<keyname>, truststore=/path/to/truststore.pem, priority_string=<tls priority string>, key_cache_expiry=<cache expiry in ms>, key_cache_refersh=<cache refresh in ms>}:...
+#
+# Authentication can be explicit with Service Principal credentials. Either secret or certificate can be provided.
+# If both are provided, the secret will be used. If no credentials are provided, the provider will try to detect them
+# from the environment, the Azure CLI, and IMDS, in this specific order.
+#
+# master_key is a Vault key that will be used to wrap all keys used for actual encryption of scylla data.
+# This key must be pre-created and the principal must have permissions for Wrapkey and Unwrapkey operations on this key.
+#
+# azure_hosts:
+#    <name>:
+#       azure_tenant_id: <the tenant hosting your service principal> (optional)
+#       azure_client_id: <ID of your service principal> (optional)
+#       azure_client_secret: <secret of the service principal> (optional)
+#       azure_client_certificate_path: <path to PEM-encoded certificate and private key of the service principal> (optional)
+#       master_key: <vault name>/<keyname> - named Vault key for key wrapping (optional)
+#       truststore: <PEM file with CA certificates for TLS connection> (optional)
+#       priority_string: <GnuTLS priority string for TLS handshake> (optional)
+#       key_cache_expiry: <key cache expiry period (ms)> (optional)
+#       key_cache_refresh: <key cache refresh/prune period (ms)> (optional)
+#   <name>:
+#       ...
+#
+
+#
+# Server-global user information encryption settings
+#
+# If enabled, all user tables are encrypted with the
+# encryption settings below, unless the table has local scylla_encryption_options
+# specified.
+#
+# When enabling user table encryption on a node with existing data, run
+# `nodetool upgradesstables -a` on all user tables to encrypt existing data.
+#
+# It is recommended to use remote encryption keys from a KMIP server or KMS when using
+# Transparent Data Encryption (TDE) features.
+# Local key support is provided when a KMIP server/KMS is not available.
+#
+# See the scylla documentation for more info on available key providers and 
+# their properties.
+#
+# user_info_encryption:
+#   enabled: true
+#   cipher_algorithm: AES
+#   secret_key_strength: 128  
+#   key_provider: LocalFileSystemKeyProviderFactory
+#   secret_key_file: <key file>
+#
+# user_info_encryption:
+#   enabled: true
+#   cipher_algorithm: AES
+#   secret_key_strength: 128  
+#   key_provider: KmipKeyProviderFactory
+#   kmip_host: <kmip host group>
+#   template_name: <kmip key template name> (optional)
+#   key_namespace: <kmip key namespace> (optional)
+#
+
+# Control tablets for new keyspaces.
+# Can be set to: disabled|enabled|enforced
+#
 # When enabled, newly created keyspaces will have tablets enabled by default.
 # That can be explicitly disabled in the CREATE KEYSPACE query
 # by using the `tablets = {'enabled': false}` replication option.
 #
-# When the tablets feature is disabled, there is no way to enable tablets
-# per keyspace.
+# Correspondingly, when disabled, newly created keyspaces will use vnodes
+# unless tablets are explicitly enabled in the CREATE KEYSPACE query
+# by using the `tablets = {'enabled': true}` replication option.
 #
-# Note that creating keyspaces with tablets enabled is irreversible.
-# Disabling the tablets feature may impact existing keyspaces that were created with tablets.
-# For example, the tablets map would remain "frozen" and will not respond to topology changes
-# like adding, removing, or replacing nodes, or to replication factor changes.
-enable_tablets: true
-api_ui_dir: /opt/scylladb/swagger-ui/dist/
-api_doc_dir: /opt/scylladb/api/api-doc/
+# When set to `enforced`, newly created keyspaces will always have tablets enabled by default.
+# This prevents explicitly disabling tablets in the CREATE KEYSPACE query
+# using the `tablets = {'enabled': false}` replication option.
+# It also mandates a replication strategy supporting tablets, like
+# NetworkTopologyStrategy
+#
+# Note that creating keyspaces with tablets enabled or disabled is irreversible.
+# The `tablets` option cannot be changed using `ALTER KEYSPACE`.
+tablets_mode_for_new_keyspaces: enabled
+
+# Require every tablet-enabled keyspace to be RF-rack-valid.
+#
+# A tablet-enabled keyspace is RF-rack-valid when, for each data center,
+# its replication factor (RF) is 0, 1, or exactly equal to the number of
+# racks in that data center. Setting the RF to the number of racks ensures
+# that a single rack failure never results in data unavailability.
+#
+# When set to true, CREATE KEYSPACE and ALTER KEYSPACE statements that
+# would produce an RF-rack-invalid keyspace are rejected.
+# When set to false, such statements are allowed but emit a warning.
+rf_rack_valid_keyspaces: false
+
+#
+# Alternator options
+#
+# Maximum number of items in single BatchWriteItem command. Default is 100.
+# Note: DynamoDB has a hard-coded limit of 25.
+# alternator_max_items_in_batch_write: 100
+
+#
+# Vector Store options
+#
+# HTTP and HTTPS schemes are supported. Port number is mandatory.
+# If both `vector_store_primary_uri` and `vector_store_secondary_uri` are unset or empty, vector search is disabled.
+#
+# A comma-separated list of primary vector store node URIs. These nodes are preferred for vector search operations.
+# vector_store_primary_uri: http://vector-store.dns.name:{port}
+#
+# A comma-separated list of secondary vector store node URIs. These nodes are used as a fallback when all primary nodes are unavailable, and are typically located in a different availability zone for high availability.
+# vector_store_secondary_uri: http://vector-store.dns.name:{port}
+#
+# Options for encrypted connections to the vector store. These options are used for HTTPS URIs in vector_store_primary_uri and vector_store_secondary_uri.
+# vector_store_encryption_options:
+#    truststore: <not set, use system trust>
+
+# 
+# Background IO rate limiting
+# When setting this value to be non-zero scylla throttles disk throughput for
+# all the background activities together -- streaming (the one performed by
+# repair and by topology operations), maintenance compaction and backup. This
+# limit is useful for user queries so the network interface does not get
+# saturated by the background activities.
+# The recommended value is 75% of network bandwidth
+# maintenance_io_throughput_mb_per_sec: 0
+#
+# Streaming IO rate limiting
+# When setting this value to be non-zero scylla throttles disk throughput for
+# streaming alone -- the one performed by repair and by topology operations
+# such as adding or removing a node. When the limit above is not set, this
+# value is used in its place and limits all the background activities.
+# The recommended value is 0
+# stream_io_throughput_mb_per_sec: 0
+#
+# Backup IO rate limiting
+# When setting this value to be non-zero scylla throttles disk throughput for
+# the native backup upload alone.
+# The recommended value is 0
+# backup_io_throughput_mb_per_sec: 0
+#
+# Both the combined limit and the individual ones are respected at the same
+# time, so configuring an individual limit above the combined one makes little
+# sense -- the activity is capped by the combined limit anyway.
+# 

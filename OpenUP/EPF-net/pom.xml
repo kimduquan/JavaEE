@@ -35,6 +35,10 @@
 		<groupId>io.quarkiverse.helm</groupId>
 		<artifactId>quarkus-helm</artifactId>
 	</dependency>
+	<dependency>
+	    <groupId>io.quarkus</groupId>
+	    <artifactId>quarkus-opentelemetry</artifactId>
+	</dependency>
 
 	<dependency>
         <groupId>openup</groupId>
@@ -43,27 +47,12 @@
     </dependency>
 	<dependency>
         <groupId>openup</groupId>
-        <artifactId>EPF-json-utility</artifactId>
-        <version>${project.version}</version>
-    </dependency>
-    <dependency>
-        <groupId>openup</groupId>
-        <artifactId>EPF-client-utility</artifactId>
+        <artifactId>EPF-json-utility-ext</artifactId>
         <version>${project.version}</version>
     </dependency>
     <dependency>
         <groupId>openup</groupId>
         <artifactId>EPF-logging-utility</artifactId>
-        <version>${project.version}</version>
-    </dependency>
-    <dependency>
-        <groupId>openup</groupId>
-        <artifactId>EPF-persistence-client</artifactId>
-        <version>${project.version}</version>
-    </dependency>
-    <dependency>
-        <groupId>openup</groupId>
-        <artifactId>EPF-net-client</artifactId>
         <version>${project.version}</version>
     </dependency>
     <dependency>

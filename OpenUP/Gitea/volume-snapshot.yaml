@@ -1,0 +1,10 @@
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: gitea-shared-storage
+  namespace: default
+spec:
+  source:
+    volumeSnapshotContentName: gitea-shared-storage
+  volumeSnapshotClassName: csi-cephfsplugin-snapclass
