@@ -65,7 +65,6 @@ from acp.schema import (
     McpServerStdio,
     NewSessionResponse,
     PromptResponse,
-    ReadTextFileResponse,
     ResourceContentBlock,
     ResumeSessionResponse,
     SessionOptionsResponse,
