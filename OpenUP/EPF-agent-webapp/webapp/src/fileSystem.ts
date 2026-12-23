@@ -25,7 +25,20 @@ async function setHandle(name: string, handle: FileSystemDirectoryHandle): Promi
 }
 
 function parseSegments(path: string): string[] {
-    return path.split('/');
+    const raw: string[] = path.trim().split('/');
+    let left = 0;
+    for(; left < raw.length; left++){
+        if(raw[left].length > 0){
+            break;
+        }
+    }
+    let right = raw.length - 1;
+    for(; right >= left; right--){
+        if(raw[right].length > 0){
+            break;
+        }
+    }
+    return raw.slice(left, right + 1);
 }
 
 async function getWorkspace(segments: string[]): Promise<Workspace | null> {
@@ -208,9 +221,9 @@ interface EditResult {
     occurrences?: number;
 }
 
-async function handleLSMethod(cwd: string, path: string): Promise<LsResult> {
+async function handleLSMethod(path: string): Promise<LsResult> {
     try{
-        const pathSegments = parseSegments(cwd + path);
+        const pathSegments = parseSegments(path);
         const workspace = await getWorkspace(pathSegments);
         if(workspace){
             const relativePath = pathSegments.slice(1);
@@ -245,13 +258,13 @@ async function handleLSMethod(cwd: string, path: string): Promise<LsResult> {
     }
 }
 
-async function handleReadMethod(cwd: string, path: string, params: Map<string, string>): Promise<ReadResult> {
+async function handleReadMethod(path: string, params: Map<string, string>): Promise<ReadResult> {
     try{
         const offsetParam = params.get("offset");
         const offset: number = offsetParam?parseInt(offsetParam):0;
         const limitParam = params.get("limit");
         const limit: number = limitParam?parseInt(limitParam):2000;
-        const pathSegments = parseSegments(cwd +path);
+        const pathSegments = parseSegments(path);
         const workspace = await getWorkspace(pathSegments);
         if(workspace){
             const relativePath = pathSegments.slice(1);
@@ -309,14 +322,14 @@ interface EditInput {
     new_string: string;
 }
 
-async function handleEditMethod(cwd: string, path: string, content: string, params: Map<string, string>): Promise<EditResult> {
+async function handleEditMethod(path: string, content: string, params: Map<string, string>): Promise<EditResult> {
     try{
         const imput = JSON.parse(content) as EditInput;
         const replaceAllParam = params.get("replace_all");
         const oldString: string[] = imput.old_string.split("\n");
         const newString: string[] = imput.new_string.split("\n");
         const replaceAll: boolean = replaceAllParam?replaceAllParam == "true": false;
-        const pathSegments = parseSegments(cwd +path);
+        const pathSegments = parseSegments(path);
         const workspace = await getWorkspace(pathSegments);
         if(workspace){
             const relativePath = pathSegments.slice(1);
@@ -374,8 +387,8 @@ async function handleEditMethod(cwd: string, path: string, content: string, para
     }
 }
 
-async function handleDeleteMethod(cwd: string, path: string): Promise<void> {
-    const pathSegments = parseSegments(cwd + path);
+async function handleDeleteMethod(path: string): Promise<void> {
+    const pathSegments = parseSegments(path);
     const workspace = await getWorkspace(pathSegments);
     if(workspace){
         const relativePath = pathSegments.slice(1);
@@ -399,10 +412,10 @@ async function callExtensionReadMethod(path: string, context?: HostRequestContex
     let result = new Object();
     switch(method){
         case "ls":
-            result = await handleLSMethod(cwd, target_path);
+            result = await handleLSMethod(target_path);
             break;
         case "read":
-            result = await handleReadMethod(cwd, target_path, params);
+            result = await handleReadMethod(target_path, params);
             break;
     }
     return JSON.stringify(result);
@@ -418,10 +431,10 @@ async function callExtensionWriteMethod(path: string, content: string, context?:
     console.log("agent id:", context?.agentId, "session id:", context?.sessionId, "request id:", context?.requestId);
     switch(method){
         case "edit":
-            await handleEditMethod(cwd, target_path, content, params);
+            await handleEditMethod(target_path, content, params);
             break;
         case "delete":
-            await handleDeleteMethod(cwd, target_path);
+            await handleDeleteMethod(target_path);
             break;
     }
 }
