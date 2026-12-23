@@ -132,9 +132,17 @@ async function readDirectory(path: string): Promise<FileTreeNode[]> {
         const workspace = await getWorkspace(pathSegments);
         if(workspace){
             const relativePath = pathSegments.slice(1);
-            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
-            if(directoryEntry && directoryEntry.handle.kind == "directory"){
-                const directoryHandle: FileSystemDirectoryHandle = directoryEntry.handle;
+            let directoryHandle: FileSystemDirectoryHandle | null = null;
+            if(relativePath.length > 0){
+                const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+                if(directoryEntry && directoryEntry.handle.kind == "directory"){
+                    directoryHandle = directoryEntry.handle;
+                }
+            }
+            else{
+                directoryHandle = workspace.handle;
+            }
+            if(directoryHandle){
                 const directoryEntries = await getDirectoryEntries(workspace.handle, directoryHandle);
                 const directoryPath = await getFullPath(workspace, directoryHandle);
                 if(directoryEntries && directoryPath){
@@ -205,9 +213,17 @@ async function handleLSMethod(cwd: string, path: string): Promise<LsResult> {
         const workspace = await getWorkspace(pathSegments);
         if(workspace){
             const relativePath = pathSegments.slice(1);
-            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
-            if(directoryEntry && directoryEntry.handle.kind == "directory"){
-                const directoryHandle: FileSystemDirectoryHandle = directoryEntry.handle;
+            let directoryHandle: FileSystemDirectoryHandle | null = null;
+            if(relativePath.length > 0){
+                const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+                if(directoryEntry && directoryEntry.handle.kind == "directory"){
+                    directoryHandle = directoryEntry.handle;
+                }
+            }
+            else{
+                directoryHandle = workspace.handle;
+            }
+            if(directoryHandle){
                 const directoryEntries = await getDirectoryEntries(workspace.handle, directoryHandle);
                 const directoryPath = await getFullPath(workspace, directoryHandle);
                 if(directoryEntries && directoryPath){
@@ -358,7 +374,7 @@ async function handleEditMethod(cwd: string, path: string, content: string, para
 }
 
 async function handleDeleteMethod(cwd: string, path: string): Promise<void> {
-    const pathSegments = parseSegments(cwd +path);
+    const pathSegments = parseSegments(cwd + path);
     const workspace = await getWorkspace(pathSegments);
     if(workspace){
         const relativePath = pathSegments.slice(1);
