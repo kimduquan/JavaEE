@@ -148,12 +148,20 @@ class EPFAgentBackend(StateBackend):
 
     async def _call_fs_ext_read_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any]) -> str :
         query = urlencode(params)
-        url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
+        if path.startswith("/"):
+            path = cwd + path
+        else:
+            path = cwd + "/" + path
+        url = SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
         response = await self._connection.read_text_file(session_id=session_id, path=url)
         return response.content
 
     async def _call_fs_ext_write_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any], data: str):
         query = urlencode(params)
+        if path.startswith("/"):
+            path = cwd + path
+        else:
+            path = cwd + "/" + path
         url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
         await self._connection.write_text_file(session_id=session_id, path=url, content=data)
 
