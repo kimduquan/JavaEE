@@ -44,7 +44,7 @@ spec:
         serverAddress: "http://prometheus-server.prometheus.svc.cluster.local"
         query: "sum(rate(envoy_cluster_external_upstream_rq{envoy_cluster_name='default/cilium-gateway-epf-gateway/default_epf-agent_8123'}[1m])) or vector(0)"
         threshold: '100'
----
+#---
 #apiVersion: elasti.truefoundry.com/v1alpha1
 #kind: ElastiService
 #metadata:
