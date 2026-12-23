@@ -155,6 +155,7 @@ async function readDirectory(path: string): Promise<FileTreeNode[]> {
                         });
                     }
                     console.log("read directory entries:", path, entries.length);
+                    return entries;
                 }
             }
         }
