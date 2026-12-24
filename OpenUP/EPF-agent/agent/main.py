@@ -6,28 +6,25 @@ from typing import Optional
 from acp import Agent, Client
 from deepagents.backends import CompositeBackend, StateBackend
 from fastmcp import Skill
+from langchain.agents.middleware.todo import PlanningState
 from langchain_core.language_models import BaseChatModel
 from langchain_litellm.chat_models.litellm import ChatLiteLLM
 from langgraph.cache.redis import RedisCache
 from langgraph.graph.state import Checkpointer, CompiledStateGraph, dataclass
+from langgraph.prebuilt import ToolRuntime
 from langgraph.store.base import BaseStore
 from langchain_core.tools import BaseTool
 from langchain_core.messages import SystemMessage
 from langchain.agents.middleware.types import (
     AgentMiddleware,
-    AgentState,
-    InputAgentState,
-    OutputAgentState
+    AgentState
 )
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
-from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileData, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
-from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware, SummarizationMiddleware
-from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
-from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPermission
-from deepagents.middleware.skills import SkillSource, SkillsMiddleware
-from deepagents.middleware.unsupported_content import UnsupportedContentMiddleware
-from deepagents import DeepAgentState, MemoryMiddleware, SubAgent, SubAgentMiddleware, create_deep_agent
+from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
+from langchain.agents.middleware import InterruptOnConfig, TodoListMiddleware
+from deepagents.middleware.filesystem import FilesystemPermission
+from deepagents import DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.redis import AsyncRedisSaver
 from langgraph.store.redis import AsyncRedisStore
@@ -85,7 +82,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from urllib.parse import SplitResult, urlencode
 import json
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
+from langchain_core.tools import StructuredTool
+from langchain.agents.middleware.todo import Todo
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -103,6 +102,8 @@ REDIS_DATABASE = os.environ.get("REDIS_DATABASE", "0")
 REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
 REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
 AGENT_SKILLS_DIR = ".agents/skills"
+AGENT_MEMORY_FILE = "/AGENTS.md"
+AGENT_TODO_FILE = "/TODO.md"
 
 SESSION_ID: ContextVar[str] = ContextVar("SESSION_ID", default=None)
 
@@ -400,6 +401,35 @@ class EPFAgentContext:
 class EPFAgentResponse:
     """"""
 
+class ReadTodosInput(BaseModel):
+    status: Literal["pending", "in_progress", "completed"]
+
+def read_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]], status: Literal["pending", "in_progress", "completed"]) -> list[Todo]:
+    todos = runtime.state["todos"]
+    result: list[Todo] = []
+    for todo in todos:
+        if todo.status == status:
+            result.append(todo)
+    return result
+
+async def aread_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]], status: Literal["pending", "in_progress", "completed"]) -> list[Todo]:
+    return read_todos(runtime=runtime,status=status)
+
+class EPFTodoListMiddleware(AgentMiddleware[PlanningState[EPFAgentResponse], EPFAgentContext, EPFAgentResponse]):
+    def __init__(self):
+        super().__init__()
+        self.tools = [
+            StructuredTool.from_function(
+                name="read_todos",
+                description="read to-do list",
+                func=read_todos,
+                coroutine=read_todos,
+                args_schema=ReadTodosInput,
+                infer_schema=False,
+                )
+            ]
+
+
 class EPFAgentProvider:
 
     def __init__(self, checkpointer: Checkpointer, store: BaseStore, cache: BaseCache):
@@ -424,7 +454,10 @@ class EPFAgent:
         self._prompt: Prompt = prompt
         self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
         self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
-        self._middleware: List[AgentMiddleware[AgentState[Any], None, Any]] = None
+        self._middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
+        self._interrupt_on: dict[str, bool | InterruptOnConfig] = {}
+        self._memory: list[str] = [AGENT_MEMORY_FILE]
+        self._permissions: list[FilesystemPermission] = []
         self._tools: List[BaseTool] = []
         for tool in tools:
             self._tools.append(tool)
@@ -449,10 +482,10 @@ class EPFAgent:
         return self._tools
 
     def get_memory(self, session_context: AgentSessionContext) -> List[str]:
-        return ["/AGENTS.md"]
+        return self._memory
 
-    def get_interrupt_on(self) -> InterruptOnConfig:
-        return InterruptOnConfig()
+    def get_interrupt_on(self) -> dict[str, bool | InterruptOnConfig]:
+        return self._interrupt_on
 
     def read_skills(self, session_context: AgentSessionContext) -> List[str]:
         if self._skills is None:
@@ -463,10 +496,10 @@ class EPFAgent:
                 self._skills.append(skill_path)
         return self._skills
 
-    def get_permissions(self) -> List[FilesystemPermission]:
-        return []
+    def get_permissions(self) -> list[FilesystemPermission]:
+        return self._permissions
 
-    def get_middleware(self) -> List[AgentMiddleware[AgentState[Any], None, Any]]:
+    def get_middleware(self, session_context: AgentSessionContext) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
         return self._middleware
 
     def get_response_format(self) -> ResponseFormat[EPFAgentResponse]:
@@ -481,54 +514,74 @@ class EPFAgent:
     def get_provider(self) -> EPFAgentProvider:
         return self._provider
 
-    def create_session(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+    def create_session(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> CompiledStateGraph:
         model: BaseChatModel = self.get_model(session_context.model)
         tools: list[BaseTool] = self.get_tools()
         system_prompt = self.get_system_prompt()
         subagents = self.create_sub_agents(session_context=session_context)
         provider: EPFAgentProvider = self.get_provider()
         backend: BackendProtocol = provider.get_backend(connection=connection, session_context=session_context, session=session, client=client)
-        #skill_sources: list[SkillSource] = []
         memory: list[str] = self.get_memory(session_context=session_context)
-        interrupt_on: InterruptOnConfig = self.get_interrupt_on()
+        interrupt_on: dict[str, bool | InterruptOnConfig] = self.get_interrupt_on()
         prompt = self.get_prompt()
-        #middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
-        #    FilesystemMiddleware(),
-        #    SubAgentMiddleware(subagents=subagents),
-        #    SummarizationMiddleware(model=model),
-        #    PatchToolCallsMiddleware(),
-        #    SkillsMiddleware(backend=backend, sources=skill_sources),
-            # AnthropicPromptCachingMiddleware(),
-        #    MemoryMiddleware(backend=backend, sources=memory),
-        #    HumanInTheLoopMiddleware(interrupt_on=interrupt_on),
-        #    UnsupportedContentMiddleware(),
-        #    ModelRefusalMiddleware()
-        #]
-        #middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
+        middleware = self.get_middleware(session_context=session_context)
         skills: list[str] = self.read_skills(session_context=session_context)
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
         agent = create_deep_agent(
-                model=model,
-                tools=tools,
-                system_prompt=system_prompt,
-                #middleware=middleware,
-                subagents=subagents,
-                skills=skills,
-                memory=memory,
-                permissions=permissions,
-                backend=backend,
-                interrupt_on=interrupt_on,
-                response_format=response_format,
-                state_schema=EPFAgentState,
-                context_schema=EPFAgentContext,
-                checkpointer=provider.get_checkpointer(),
-                store=provider.get_store(),
-                debug=DEBUG,
-                name=prompt.name,
-                cache=provider.get_cache()
+            model=model,
+            tools=tools,
+            system_prompt=system_prompt,
+            middleware=middleware,
+            subagents=subagents,
+            skills=skills,
+            memory=memory,
+            permissions=permissions,
+            backend=backend,
+            interrupt_on=interrupt_on,
+            response_format=response_format,
+            state_schema=EPFAgentState,
+            context_schema=EPFAgentContext,
+            checkpointer=provider.get_checkpointer(),
+            store=provider.get_store(),
+            debug=DEBUG,
+            name=prompt.name,
+            cache=provider.get_cache()
             )
         return agent
+
+class EPFPlanAgent(EPFAgent):
+    def __init__(self, prompt, prompt_result, tools, skills, provider):
+        super().__init__(prompt, prompt_result, tools, skills, provider)
+        self._middleware.append(TodoListMiddleware())
+        self._interrupt_on = {
+            "write_file": InterruptOnConfig(
+                allowed_decisions=["reject"]
+            ),
+            "edit_file": InterruptOnConfig(
+                allowed_decisions=["reject"]
+            ),
+            "delete": InterruptOnConfig(
+                allowed_decisions=["reject"]
+            )
+        }
+        self._permissions = [FilesystemPermission(operations=["write"],paths=["/**"],mode="deny")]
+
+class EPFDoAgent(EPFAgent):
+    def __init__(self, prompt, prompt_result, tools, skills, provider):
+        super().__init__(prompt, prompt_result, tools, skills, provider)
+        self._middleware.append(EPFTodoListMiddleware())
+
+class EPFCheckAgent(EPFAgent):
+    def __init__(self, prompt, prompt_result, tools, skills, provider):
+        super().__init__(prompt, prompt_result, tools, skills, provider)
+
+    def get_middleware(self, session_context: AgentSessionContext) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
+        model = self.get_model(model=session_context.model)
+        middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
+        middleware.extend(super().get_middleware(session_context=session_context))
+        middleware.append(RubricMiddleware(model=model))
+        return middleware
 
 class EPFSupervisorAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
@@ -540,12 +593,13 @@ class EPFSupervisorAgent(EPFAgent):
         for agent in self._agents:
             prompt = agent.get_prompt()
             skills = agent.read_skills(session_context=session_context)
+            middleware = agent.get_middleware(session_context=session_context)
             subagent = SubAgent(
                 name=prompt.name,
                 description=prompt.description,
                 tools=agent.get_tools(),
                 model=agent.get_model(session_context.model),
-                #middleware=agent.get_middleware(),
+                middleware=middleware,
                 interrupt_on=agent.get_interrupt_on(),
                 skills=skills,
                 permissions=agent.get_permissions(),
@@ -563,6 +617,9 @@ SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 AGENT_TYPE = "type"
 SUPERVISOR_AGENT = "supervisor"
 AGENT = "agent"
+PLAN_AGENT = "plan"
+DO_AGENT = "do"
+CHECK_AGENT = "check"
 
 SERVERS: list[uvicorn.Server] = []
 AGENT_INFO: Implementation = Implementation(
@@ -653,7 +710,7 @@ class EPFAgentServer(Agent):
                 ]
             }
 
-    def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph[EPFAgentState, EPFAgentContext, InputAgentState, OutputAgentState[EPFAgentResponse]]:
+    def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
         agent = self._get_agent(session_context=session_context)
         return agent.create_session(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
 
@@ -872,6 +929,12 @@ class EPFAgentFactory:
     def _create_agent(self, prompt: Prompt, prompt_result: GetPromptResult) -> EPFAgent:
         agent_name = prompt.name
         agent_tools = self._get_agent_tools(agent_name=agent_name)
+        if agent_name == PLAN_AGENT:
+            return EPFPlanAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+        elif agent_name == DO_AGENT:
+            return EPFDoAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+        elif agent_name == CHECK_AGENT:
+            return EPFCheckAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
         return EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
 
     def _create_supervisor_agent(self, supervisor_prompt: Prompt, agents: List[EPFAgent]) -> EPFSupervisorAgent:
