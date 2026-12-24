@@ -13,10 +13,12 @@
     "@agentclientprotocol/sdk": "2.12.0",
     "idb-keyval": "^6.3.0",
     "monaco-editor": "^0.52.0",
+    "picomatch": "^4.0.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@types/picomatch": "^4.0.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/wicg-file-system-access": "^2023.10.7",

@@ -4,6 +4,7 @@ FileTreeNode,
 HostRequestContext,
 } from '@acp-components/react';
 import { get, set, entries, createStore } from 'idb-keyval';
+import picomatch from 'picomatch';
 
 const DB_NAME = "acp-filesystem";
 const handleStore = createStore(DB_NAME, "workspace-directory-handles")
@@ -215,6 +216,32 @@ interface EditResult {
     occurrences?: number;
 }
 
+interface GlobResult {
+    error?: string;
+    matches?: FileInfo[];
+    truncated?: boolean;
+    truncation_reason?: string;
+}
+
+interface ContextLine {
+    line: number;
+    text: string;
+}
+
+interface GrepMatch {
+    path: string;
+    line: number;
+    text: string;
+    context_before?: ContextLine[];
+    context_after?: ContextLine[];
+}
+
+interface GrepResult {
+    error?: string;
+    matches?: GrepMatch[];
+    truncated?: boolean;
+}
+
 function createLineSplitter(): TransformStream<string, string[]> {
     let remainder = '';
     return new TransformStream<string, string[]>({
@@ -415,23 +442,23 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
                     const newLine = newString.join("/");
                     let matching = true;
                     for await(const lines of chunks){
-                            for await(const line of lines){
-                                if(matching){
-                                    if(replaceAll){
-                                        const tempLine = line.replaceAll(oldLine, newLine);
-                                        newConent.push(tempLine);
-                                    }
-                                    else{
-                                        const tempLine = line.replace(oldLine, newLine);
-                                        newConent.push(tempLine);
-                                        matching = false;
-                                    }
+                        for await(const line of lines){
+                            if(matching){
+                                if(replaceAll){
+                                    const tempLine = line.replaceAll(oldLine, newLine);
+                                    newConent.push(tempLine);
                                 }
                                 else{
-                                    newConent.push(line);
+                                    const tempLine = line.replace(oldLine, newLine);
+                                    newConent.push(tempLine);
+                                    matching = false;
                                 }
                             }
+                            else{
+                                newConent.push(line);
+                            }
                         }
+                    }
                 }
                 const writable = await fileHandle.createWritable();
                 await writable.write(newConent.join("\n")).finally(() => writable.close());
@@ -467,6 +494,199 @@ async function handleDeleteMethod(path: string): Promise<void> {
     throw new Error("Path '" + path + "' not found.");
 }
 
+export interface GlobOptions {
+    ignore?: string[];
+    filesOnly?: boolean;
+}
+
+export async function* globFs(
+    rootHandle: FileSystemDirectoryHandle,
+    pattern: string,
+    options: GlobOptions = {}
+    ): AsyncGenerator<DirectoryEntry> {
+    const { ignore = ['**/node_modules/**', '**/.git/**'], filesOnly = true } = options;
+    const isMatch = picomatch(pattern, { dot: true });
+    const isIgnored = picomatch(ignore, { dot: true });
+
+    async function* walk(
+        dirHandle: FileSystemDirectoryHandle,
+        prefix: string
+    ): AsyncGenerator<DirectoryEntry> {
+        for await (const [name, handle] of dirHandle.entries()) {
+            const relativePath = prefix ? `${prefix}/${name}` : name;
+
+            // Prune ignored directories early to avoid unnecessary I/O
+            if (isIgnored(relativePath) || (handle.kind === 'directory' && isIgnored(`${relativePath}/`))) {
+                continue;
+            }
+
+            if (handle.kind === 'directory') {
+                if (!filesOnly && isMatch(relativePath)) {
+                yield { name: handle.name, handle: handle, directory: dirHandle };
+                }
+                yield* walk(handle, relativePath);
+            } else if (handle.kind === 'file') {
+                if (isMatch(relativePath)) {
+                yield { name: handle.name, handle: handle, directory: dirHandle };
+                }
+            }
+        }
+    }
+
+    yield* walk(rootHandle, '');
+}
+
+
+async function handleGlobMethod(path: string, params: Map<string, string>): Promise<GlobResult> {
+    try{
+        const pattern = params.get("pattern");
+        const pathSegments = parseSegments(path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace && pattern){
+            const relativePath = pathSegments.slice(1);
+            let directoryHandle: FileSystemDirectoryHandle | null = null;
+            if(relativePath.length > 0){
+                const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+                if(directoryEntry && directoryEntry.handle.kind == "directory"){
+                    directoryHandle = directoryEntry.handle;
+                }
+            }
+            else{
+                directoryHandle = workspace.handle;
+            }
+            if(directoryHandle){
+                const result: GlobResult = {matches: []};
+                for await (const directoryEntry of globFs(directoryHandle, pattern)) {
+                    const directoryPath = await workspace.handle.resolve(directoryEntry.directory);
+                    if(directoryPath){
+                        const entryInfo = await getFileInfo(directoryPath, directoryEntry);
+                        result.matches?.push(entryInfo);
+                    }
+                }
+                return result;
+            }
+        }
+        throw new Error("Path '" + path + "' not found.");
+    }
+    catch(err){
+        const result: GlobResult = {error: "" + err};
+        return result;
+    }
+}
+
+async function isBinaryFile(file: File): Promise<boolean> {
+    const headBuffer = await file.slice(0, 512).arrayBuffer();
+    return new Uint8Array(headBuffer).includes(0);
+}
+
+async function grepFile(workspaceHandle: FileSystemDirectoryHandle, fileHandle: FileSystemFileHandle, pattern: RegExp, matchCount: number, maxCount: number | undefined, matches: GrepMatch[]): Promise<number> {
+    const file = await fileHandle.getFile();
+    const isBinary = await isBinaryFile(file);
+    if(!isBinary){
+        const chunks = file.stream().pipeThrough(new TextDecoderStream()).pipeThrough(createLineSplitter());
+        let filePath: string | null = null;
+        let lineNumber: number = 0;
+        for await(const lines of chunks){
+            for await(const line of lines){
+                if(pattern.test(line)){
+                    let matchPath: string | null = null;
+                    if(filePath){
+                        matchPath = filePath;
+                    }
+                    else{
+                        const filePathSegments = await workspaceHandle.resolve(fileHandle);
+                        if(filePathSegments){
+                            filePath = filePathSegments.join("/");
+                            matchPath = filePath;
+                        }
+                    }
+                    if(matchPath){
+                        const grepMatch: GrepMatch = {path: matchPath, line: lineNumber, text: line};
+                        matches.push(grepMatch);
+                        matchCount++;
+                        if(maxCount && matchCount >= maxCount){
+                            return matchCount;
+                        }
+                    }
+                }
+                lineNumber++;
+            }
+        }
+    }
+    return matchCount;
+}
+
+async function grepDirectory(
+    workspaceHandle: FileSystemDirectoryHandle,
+    directoryHandle: FileSystemDirectoryHandle,
+    pattern: RegExp,
+    matchCount: number,
+    maxCount: number | undefined,
+    matches: GrepMatch[]): Promise<number> {
+    if(maxCount && matchCount >= maxCount){
+        return matchCount;
+    }
+    for await(const [, handle] of directoryHandle.entries()){
+        if(handle.kind == "file"){
+            const fileHandle: FileSystemFileHandle = handle;
+            matchCount += (await grepFile(workspaceHandle, fileHandle, pattern, matchCount, maxCount, matches));
+        }
+        else{
+            const nextDirectoryHandle: FileSystemDirectoryHandle = handle;
+            matchCount += (await grepDirectory(workspaceHandle, nextDirectoryHandle, pattern, matchCount, maxCount, matches));
+        }
+        if(maxCount && matchCount >= maxCount){
+            break;
+        }
+    }
+    return matchCount;
+}
+
+async function handleGrepMethod(path: string, params: Map<string, string>): Promise<GrepResult> {
+    try{
+        const pattern = params.get("pattern");
+        const grepPath = params.get("path");
+        const glob = params.get("glob");
+        const maxCountParam = params.get("max_count");
+        const maxCount: number | undefined = maxCountParam? parseInt(maxCountParam):undefined;
+        const pathSegments = parseSegments(path);
+        const workspace = await getWorkspace(pathSegments);
+        if(workspace && pattern){
+            let directoryHandle: FileSystemDirectoryHandle = workspace.handle;
+            if(grepPath){
+                const grepPathSegments = parseSegments(grepPath);
+                const grepDirectoryEntry = await intakDirectoryEntry(workspace.handle, grepPathSegments);
+                if(grepDirectoryEntry && grepDirectoryEntry.handle.kind == "directory"){
+                    directoryHandle = grepDirectoryEntry.handle;
+                }
+            }
+            if(directoryHandle){
+                const regex = new RegExp(pattern);
+                const matches: GrepMatch[] = [];
+                if(glob){
+                    let matchCount: number = 1;
+                    for await (const directoryEntry of globFs(directoryHandle, glob)) {
+                        if(directoryEntry.handle.kind == "file"){
+                            const fileHandle: FileSystemFileHandle = directoryEntry.handle;
+                            matchCount += (await grepFile(workspace.handle, fileHandle, regex, matchCount, maxCount, matches));
+                        }
+                    }
+                }
+                else{
+                    await grepDirectory(workspace.handle, directoryHandle, regex, 0, maxCount, matches);
+                }
+                const result: GrepResult = {matches: matches};
+                return result;
+            }
+        }
+        throw new Error("Path '" + path + "' not found.");
+    }
+    catch(err){
+        const result: GrepResult = {error: "" + err};
+        return result;
+    }
+}
+
 async function callExtensionReadMethod(path: string, context?: HostRequestContext): Promise<string> {
     const url = new URL(path);
     const cwd = url.hostname;
@@ -482,6 +702,12 @@ async function callExtensionReadMethod(path: string, context?: HostRequestContex
             break;
         case "read":
             result = await handleReadMethod(target_path, params);
+            break;
+        case "glob":
+            result = await handleGlobMethod(target_path, params);
+            break;
+        case "grep":
+            result = await handleGrepMethod(target_path, params);
             break;
     }
     return JSON.stringify(result);
