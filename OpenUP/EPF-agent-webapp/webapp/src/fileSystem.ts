@@ -273,7 +273,7 @@ async function handleReadMethod(path: string, params: Map<string, string>): Prom
                 let startLine = 0;
                 let endLine = 0;
                 let next_offset = 0;
-                for (const line in lines){
+                for await(const line of lines){
                     let ignored = false;
                     if(index < offset){
                         ignored = true;
@@ -336,7 +336,7 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
                 let matchingLineIt = oldString.entries();
                 let matchedLines: string[] = [];
                 let matching: boolean = true;
-                for(const line in lines){
+                for await(const line of lines){
                     if(matching){
                         const matchingLine = matchingLineIt.next();
                         if(matchingLine.value){
@@ -344,7 +344,7 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
                                 matchedLines.push(line);
                             }
                             else{
-                                for(const matchedLine in matchedLines){
+                                for(const matchedLine of matchedLines){
                                     newConent.push(matchedLine);
                                 }
                                 newConent.push(line);
@@ -353,7 +353,7 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
                             }
                         } // matched all line
                         else{
-                            for(const newLine in newString){
+                            for(const newLine of newString){
                                 newConent.push(newLine);
                             }
                             if(replaceAll){
