@@ -187,8 +187,6 @@ class EPFAgentBackend(StateBackend):
             content: bytes | None = None
             if downloadResult.content is not None:
                 content = downloadResult.content.encode()
-            if downloadResult.content is None:
-                return FileDownloadResponse(path=path, error=downloadResult.error)
             return FileDownloadResponse(path=path, content=content, error=downloadResult.error)
         except Exception as ex:
             return FileDownloadResponse(path=path, error=ex)
