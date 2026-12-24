@@ -215,6 +215,41 @@ interface EditResult {
     occurrences?: number;
 }
 
+function createLineSplitter(): TransformStream<string, string[]> {
+    let remainder = '';
+    return new TransformStream<string, string[]>({
+        transform(chunk, controller) {
+            let text = remainder + chunk;
+            remainder = '';
+
+            // Hold a trailing \r in case the next chunk starts with \n
+            if (text.endsWith('\r')) {
+                remainder = '\r';
+                text = text.slice(0, -1);
+            }
+
+            const lines = text.split(/\r\n|\r|\n/);
+            // Keep the incomplete trailing segment for the next chunk
+            remainder = (lines.pop() ?? '') + remainder;
+
+            if (lines.length > 0) {
+                controller.enqueue(lines);
+            }
+        },
+
+        flush(controller) {
+            if (remainder.length > 0) {
+                // Strip trailing standalone \r at EOF (classic Mac line ending)
+                const finalLine = remainder.endsWith('\r')
+                ? remainder.slice(0, -1)
+                : remainder;
+                controller.enqueue([finalLine]);
+            }
+        },
+    });
+}
+
+
 async function handleLSMethod(path: string): Promise<LsResult> {
     try{
         const pathSegments = parseSegments(path);
@@ -266,31 +301,33 @@ async function handleReadMethod(path: string, params: Map<string, string>): Prom
             if(directoryEntry && directoryEntry.handle.kind == "file"){
                 const fileHandle: FileSystemFileHandle = directoryEntry.handle;
                 const file = await fileHandle.getFile();
-                const lines = file.stream().pipeThrough(new TextDecoderStream());
+                const chunks = file.stream().pipeThrough(new TextDecoderStream()).pipeThrough(createLineSplitter());
                 const content: string[] = [];
                 let index = 0;
                 let count = 0;
                 let startLine = 0;
                 let endLine = 0;
                 let next_offset = 0;
-                for await(const line of lines){
-                    let ignored = false;
-                    if(index < offset){
-                        ignored = true;
-                    }
-                    if(count >= limit){
-                        ignored = true;
-                    }
-                    if(!ignored){
-                        if(content.length == 0){
-                            startLine = index + 1;
+                for await(const lines of chunks){
+                    for await(const line of lines){
+                        let ignored = false;
+                        if(index < offset){
+                            ignored = true;
                         }
-                        content.push(line);
-                        count++;
-                        endLine++;
-                        next_offset++;
+                        if(count >= limit){
+                            ignored = true;
+                        }
+                        if(!ignored){
+                            if(content.length == 0){
+                                startLine = index + 1;
+                            }
+                            content.push(line);
+                            count++;
+                            endLine++;
+                            next_offset++;
+                        }
+                        index++;
                     }
-                    index++;
                 }
                 const result: ReadResult = {
                     file_data: {content: content.join('\n'), encoding: "utf-8", modified_at: "" + file.lastModified},
@@ -331,42 +368,44 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
             if(directoryEntry && directoryEntry.handle.kind == "file"){
                 const fileHandle: FileSystemFileHandle = directoryEntry.handle;
                 const file = await fileHandle.getFile();
-                const lines = file.stream().pipeThrough(new TextDecoderStream());
+                const chunks = file.stream().pipeThrough(new TextDecoderStream()).pipeThrough(createLineSplitter());
                 const newConent: string[] = [];
                 let matchingLineIt = oldString.entries();
                 let matchedLines: string[] = [];
                 let matching: boolean = true;
-                for await(const line of lines){
-                    if(matching){
-                        const matchingLine = matchingLineIt.next();
-                        if(matchingLine.value){
-                            if(line == matchingLine.value[1]){
-                                matchedLines.push(line);
-                            }
-                            else{
-                                for(const matchedLine of matchedLines){
-                                    newConent.push(matchedLine);
+                for await(const lines of chunks){
+                    for await(const line of lines){
+                        if(matching){
+                            const matchingLine = matchingLineIt.next();
+                            if(matchingLine.value){
+                                if(line == matchingLine.value[1]){
+                                    matchedLines.push(line);
                                 }
-                                newConent.push(line);
-                                matchedLines = [];
-                                matchingLineIt = oldString.entries();
-                            }
-                        } // matched all line
-                        else{
-                            for(const newLine of newString){
-                                newConent.push(newLine);
-                            }
-                            if(replaceAll){
-                                matchedLines = [];
-                                matchingLineIt = oldString.entries();
-                            }
+                                else{
+                                    for(const matchedLine of matchedLines){
+                                        newConent.push(matchedLine);
+                                    }
+                                    newConent.push(line);
+                                    matchedLines = [];
+                                    matchingLineIt = oldString.entries();
+                                }
+                            } // matched all line
                             else{
-                                matching = false;
+                                for(const newLine of newString){
+                                    newConent.push(newLine);
+                                }
+                                if(replaceAll){
+                                    matchedLines = [];
+                                    matchingLineIt = oldString.entries();
+                                }
+                                else{
+                                    matching = false;
+                                }
                             }
                         }
-                    }
-                    else{
-                        newConent.push(line);
+                        else{
+                            newConent.push(line);
+                        }
                     }
                 }
                 const writable = await fileHandle.createWritable();
