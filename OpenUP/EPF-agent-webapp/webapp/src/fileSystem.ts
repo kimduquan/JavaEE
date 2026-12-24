@@ -304,7 +304,7 @@ async function handleReadMethod(path: string, params: Map<string, string>): Prom
                 const chunks = file.stream().pipeThrough(new TextDecoderStream()).pipeThrough(createLineSplitter());
                 const content: string[] = [];
                 let index = 0;
-                let count = 0;
+                let countTotalLines = 0;
                 let startLine = 0;
                 let endLine = 0;
                 let next_offset = 0;
@@ -314,7 +314,7 @@ async function handleReadMethod(path: string, params: Map<string, string>): Prom
                         if(index < offset){
                             ignored = true;
                         }
-                        if(count >= limit){
+                        if(index >= limit){
                             ignored = true;
                         }
                         if(!ignored){
@@ -322,20 +322,20 @@ async function handleReadMethod(path: string, params: Map<string, string>): Prom
                                 startLine = index + 1;
                             }
                             content.push(line);
-                            count++;
                             endLine++;
                             next_offset++;
                         }
                         index++;
+                        countTotalLines++;
                     }
                 }
                 const result: ReadResult = {
                     file_data: {content: content.join('\n'), encoding: "utf-8", modified_at: "" + file.lastModified},
-                    total_lines: count,
+                    total_lines: countTotalLines,
                     start_line: startLine,
                     end_line: endLine,
                     next_offset: next_offset,
-                    no_lines_requested: count == 0
+                    no_lines_requested: (endLine - startLine) == 0
                 };
                 return result;
             }
