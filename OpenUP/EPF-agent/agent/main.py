@@ -21,7 +21,7 @@ from langchain.agents.middleware.types import (
 )
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
-from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileData, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
+from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileData, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
 from langchain.agents.middleware import HumanInTheLoopMiddleware, InterruptOnConfig, ModelRefusalMiddleware, SummarizationMiddleware
 from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
 from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPermission
@@ -137,6 +137,15 @@ class EPFAgentClient:
         self.client_capabilities = client_capabilities
         self.client_info = client_info
 
+@dataclass
+class FileDownloadResult:
+    content: str | None = None
+    error: FileOperationError | str | None = None
+
+@dataclass
+class FileUploadResult:
+    error: FileOperationError | str | None = None
+
 class EPFAgentBackend(StateBackend):
 
     def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient):
@@ -164,6 +173,38 @@ class EPFAgentBackend(StateBackend):
             path = cwd + "/" + path
         url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
         await self._connection.write_text_file(session_id=session_id, path=url, content=data)
+
+    async def _download_file(self, session_id: str, path: str) -> FileDownloadResponse:
+        try:
+            result = await self._call_fs_ext_read_method(
+                session_id=session_id,
+                method="download_file",
+                cwd=self._session_context.cwd,
+                path=path,
+                params={}
+            )
+            downloadResult = TypeAdapter(FileDownloadResult).validate_json(result)
+            if downloadResult.content is None:
+                return FileDownloadResponse(path=path, error=downloadResult.error)
+            else:
+                return FileDownloadResponse(path=path, content=downloadResult.content.encode())
+        except Exception as ex:
+            return FileDownloadResponse(path=path, error=ex)
+
+    async def _upload_file(self, session_id: str, file: tuple[str, bytes]) -> FileUploadResponse:
+        try:
+            path, content = file
+            result = await self._call_fs_ext_write_method(
+                session_id=session_id,
+                method="upload_file",
+                cwd=self._session_context.cwd,
+                path=path,
+                params={},
+                data=content.decode())
+            uploadResult = TypeAdapter(FileUploadResult).validate_json(result)
+            return FileUploadResponse(path=path, error=uploadResult.error)
+        except Exception as ex:
+            return FileUploadResponse(path=path, error=ex)
 
     async def als(self, path: str) -> LsResult:
         if self._client.client_capabilities.fs.read_text_file is True:
@@ -211,6 +252,7 @@ class EPFAgentBackend(StateBackend):
             glob: str | None = None,
             *,
             max_count: int | None = None,
+            ignore_case: bool = False,
         ) -> GrepResult:
         if self._client.client_capabilities.fs.read_text_file is True:
             session_id = get_session_id()
@@ -222,6 +264,7 @@ class EPFAgentBackend(StateBackend):
                     params["glob"] = glob
                 if max_count is not None:
                     params["max_count"] = max_count
+                params["ignore_case"] = ignore_case
                 result = await self._call_fs_ext_read_method(
                     session_id=session_id,
                     method="grep",
@@ -314,7 +357,29 @@ class EPFAgentBackend(StateBackend):
             except Exception as ex:
                 return DeleteResult(error=ex)
         else:
-            return super().adelete(file_path=file_path)
+            return await super().adelete(file_path=file_path)
+
+    async def adownload_files(self, paths: list[str]) -> list[FileDownloadResponse]:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            responses: list[FileDownloadResponse] = []
+            for path in paths:
+                response = await self._download_file(session_id=session_id, path=path)
+                responses.append(response)
+            return responses
+        else:
+            return await super().adownload_files(paths=paths)
+
+    async def aupload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
+        if self._client.client_capabilities.fs.write_text_file is True:
+            session_id = get_session_id()
+            responses: list[FileUploadResponse] = []
+            for file in files:
+                response = await self._upload_file(session_id=session_id, file=file)
+                responses.append(response)
+            return responses
+        else:
+            return await super().aupload_files(files=files)
 
 class EPFModel:
     def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
@@ -389,18 +454,17 @@ class EPFAgent:
         return self._tools
 
     def get_memory(self, session_context: AgentSessionContext) -> List[str]:
-        return []
+        return ["/AGENTS.md"]
 
     def get_interrupt_on(self) -> InterruptOnConfig:
         return InterruptOnConfig()
 
-    def read_skills(self, path: str) -> List[str]:
-        if not path.endswith("/"):
-            path = path + "/"
+    def read_skills(self, session_context: AgentSessionContext) -> List[str]:
         if self._skills is None:
-            self._skills = []
+            self._skills = [AGENT_SKILLS_DIR]
+            path = session_context.cwd + "/" + AGENT_SKILLS_DIR
             for mcp_skill in self._mcp_skills:
-                skill_path = mcp_skill.to_directory(path=(path + mcp_skill.name), overwrite=True)
+                skill_path = mcp_skill.to_directory(path=(path + "/" + mcp_skill.name), overwrite=True)
                 self._skills.append(skill_path)
         return self._skills
 
@@ -446,8 +510,7 @@ class EPFAgent:
         #    ModelRefusalMiddleware()
         #]
         #middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = self.get_middleware()
-        skills_path: str = session_context.cwd + AGENT_SKILLS_DIR
-        skills: list[str] = self.read_skills(path=skills_path)
+        skills: list[str] = self.read_skills(session_context=session_context)
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
         agent = create_deep_agent(
@@ -479,10 +542,9 @@ class EPFSupervisorAgent(EPFAgent):
 
     def create_sub_agents(self, session_context: AgentSessionContext) -> List[SubAgent]:
         sub_agents: List[SubAgent] = []
-        skills_path: str = session_context.cwd + AGENT_SKILLS_DIR
         for agent in self._agents:
             prompt = agent.get_prompt()
-            skills = agent.read_skills(path=skills_path)
+            skills = agent.read_skills(session_context=session_context)
             subagent = SubAgent(
                 name=prompt.name,
                 description=prompt.description,
