@@ -359,7 +359,7 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
         const replaceAllParam = params.get("replace_all");
         const oldString: string[] = imput.old_string.split("\n");
         const newString: string[] = imput.new_string.split("\n");
-        const replaceAll: boolean = replaceAllParam?replaceAllParam == "true": false;
+        const replaceAll: boolean = replaceAllParam?replaceAllParam.toLowerCase() == "true": false;
         const pathSegments = parseSegments(path);
         const workspace = await getWorkspace(pathSegments);
         if(workspace){
@@ -370,43 +370,68 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
                 const file = await fileHandle.getFile();
                 const chunks = file.stream().pipeThrough(new TextDecoderStream()).pipeThrough(createLineSplitter());
                 const newConent: string[] = [];
-                let matchingLineIt = oldString.entries();
-                let matchedLines: string[] = [];
-                let matching: boolean = true;
-                for await(const lines of chunks){
-                    for await(const line of lines){
-                        if(matching){
-                            const matchingLine = matchingLineIt.next();
-                            if(matchingLine.value){
-                                if(line == matchingLine.value[1]){
-                                    matchedLines.push(line);
-                                }
-                                else{
-                                    for(const matchedLine of matchedLines){
-                                        newConent.push(matchedLine);
+                if(oldString.length != 1){
+                    let matchingLineIt = oldString.entries();
+                    let matchedLines: string[] = [];
+                    let matching: boolean = true;
+                    for await(const lines of chunks){
+                        for await(const line of lines){
+                            if(matching){
+                                const matchingLine = matchingLineIt.next();
+                                if(matchingLine.value){
+                                    if(line == matchingLine.value[1]){
+                                        matchedLines.push(line);
                                     }
-                                    newConent.push(line);
-                                    matchedLines = [];
-                                    matchingLineIt = oldString.entries();
+                                    else{
+                                        for(const matchedLine of matchedLines){
+                                            newConent.push(matchedLine);
+                                        }
+                                        newConent.push(line);
+                                        matchedLines = [];
+                                        matchingLineIt = oldString.entries();
+                                    }
+                                } // matched all line
+                                else{
+                                    for(const newLine of newString){
+                                        newConent.push(newLine);
+                                    }
+                                    if(replaceAll){
+                                        matchedLines = [];
+                                        matchingLineIt = oldString.entries();
+                                    }
+                                    else{
+                                        matching = false;
+                                    }
                                 }
-                            } // matched all line
+                            }
                             else{
-                                for(const newLine of newString){
-                                    newConent.push(newLine);
-                                }
-                                if(replaceAll){
-                                    matchedLines = [];
-                                    matchingLineIt = oldString.entries();
+                                newConent.push(line);
+                            }
+                        }
+                    }
+                }
+                else{
+                    const oldLine = oldString[0];
+                    const newLine = newString.join("/");
+                    let matching = true;
+                    for await(const lines of chunks){
+                            for await(const line of lines){
+                                if(matching){
+                                    if(replaceAll){
+                                        const tempLine = line.replaceAll(oldLine, newLine);
+                                        newConent.push(tempLine);
+                                    }
+                                    else{
+                                        const tempLine = line.replace(oldLine, newLine);
+                                        newConent.push(tempLine);
+                                        matching = false;
+                                    }
                                 }
                                 else{
-                                    matching = false;
+                                    newConent.push(line);
                                 }
                             }
                         }
-                        else{
-                            newConent.push(line);
-                        }
-                    }
                 }
                 const writable = await fileHandle.createWritable();
                 await writable.write(newConent.join("\n")).finally(() => writable.close());
