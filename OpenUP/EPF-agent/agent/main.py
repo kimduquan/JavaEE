@@ -142,10 +142,6 @@ class FileDownloadResult:
     content: str | None = None
     error: FileOperationError | str | None = None
 
-@dataclass
-class FileUploadResult:
-    error: FileOperationError | str | None = None
-
 class EPFAgentBackend(StateBackend):
 
     def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient):
@@ -194,15 +190,14 @@ class EPFAgentBackend(StateBackend):
     async def _upload_file(self, session_id: str, file: tuple[str, bytes]) -> FileUploadResponse:
         try:
             path, content = file
-            result = await self._call_fs_ext_write_method(
+            await self._call_fs_ext_write_method(
                 session_id=session_id,
                 method="upload_file",
                 cwd=self._session_context.cwd,
                 path=path,
                 params={},
                 data=content.decode())
-            uploadResult = TypeAdapter(FileUploadResult).validate_json(result)
-            return FileUploadResponse(path=path, error=uploadResult.error)
+            return FileUploadResponse(path=path)
         except Exception as ex:
             return FileUploadResponse(path=path, error=ex)
 
