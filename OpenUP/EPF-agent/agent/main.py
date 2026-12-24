@@ -215,12 +215,19 @@ class EPFAgentBackend(StateBackend):
         if self._client.client_capabilities.fs.read_text_file is True:
             session_id = get_session_id()
             try:
+                params: dict[str, Any] = {"pattern": pattern}
+                if path is not None:
+                    params["path"] = path
+                if glob is not None:
+                    params["glob"] = glob
+                if max_count is not None:
+                    params["max_count"] = max_count
                 result = await self._call_fs_ext_read_method(
                     session_id=session_id,
                     method="grep",
                     cwd=self._session_context.cwd,
-                    path=path,
-                    params={"pattern": pattern, "glob": glob, "max_count": max_count}
+                    path="/",
+                    params=params
                     )
                 return TypeAdapter(GrepResult).validate_json(result)
             except Exception as ex:
