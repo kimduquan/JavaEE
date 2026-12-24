@@ -111,14 +111,8 @@ async function getDirectoryEntries(workspaceHandle: FileSystemDirectoryHandle, d
     return null;
 }
 
-async function getFullPath(workspace: Workspace, directoryHandle: FileSystemHandle): Promise<string[] | null> {
-    const workspacePath = await workspace.handle.resolve(directoryHandle);
-    if(workspacePath){
-        const path: string[] = [];
-        path.push(workspace.name);
-        return path.concat(workspacePath);
-    }
-    return null;
+async function getEntryPath(workspace: Workspace, directoryHandle: FileSystemHandle): Promise<string[] | null> {
+    return await workspace.handle.resolve(directoryHandle);
 }
 
 async function getFileInfo(directoryPath: string[], directoryEntry: DirectoryEntry): Promise<FileInfo> {
@@ -157,7 +151,7 @@ async function readDirectory(path: string): Promise<FileTreeNode[]> {
             }
             if(directoryHandle){
                 const directoryEntries = await getDirectoryEntries(workspace.handle, directoryHandle);
-                const directoryPath = await getFullPath(workspace, directoryHandle);
+                const directoryPath = await getEntryPath(workspace, directoryHandle);
                 if(directoryEntries && directoryPath){
                     const entries: FileTreeNode[] = [];
                     for(const entry of directoryEntries){
@@ -239,7 +233,7 @@ async function handleLSMethod(path: string): Promise<LsResult> {
             }
             if(directoryHandle){
                 const directoryEntries = await getDirectoryEntries(workspace.handle, directoryHandle);
-                const directoryPath = await getFullPath(workspace, directoryHandle);
+                const directoryPath = await getEntryPath(workspace, directoryHandle);
                 if(directoryEntries && directoryPath){
                     const result: LsResult = {entries: []};
                     for(const entry of directoryEntries){
@@ -278,7 +272,7 @@ async function handleReadMethod(path: string, params: Map<string, string>): Prom
                 let count = 0;
                 let startLine = 0;
                 let endLine = 0;
-                let next_offset = 1;
+                let next_offset = 0;
                 for (const line in lines){
                     let ignored = false;
                     if(index < offset){
@@ -392,9 +386,17 @@ async function handleDeleteMethod(path: string): Promise<void> {
     const workspace = await getWorkspace(pathSegments);
     if(workspace){
         const relativePath = pathSegments.slice(1);
-        const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
-        if(directoryEntry){
-            await directoryEntry.directory.removeEntry(directoryEntry.name, {recursive: true});
+        if(relativePath.length > 0){
+            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+            if(directoryEntry){
+                await directoryEntry.directory.removeEntry(directoryEntry.name, {recursive: true});
+                return;
+            }
+        }
+        else{
+            for await(const name of workspace.handle.keys()){
+                workspace.handle.removeEntry(name, {recursive: true});
+            }
             return;
         }
     }
