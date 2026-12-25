@@ -186,6 +186,7 @@ resourceProfiles:
     runtimeClassName: nvidia
     limits:
       nvidia.com/gpu: "1"
+      memory: 3Gi
     requests:
       nvidia.com/gpu: "1"
       cpu: 100m
