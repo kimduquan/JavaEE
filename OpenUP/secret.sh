@@ -171,5 +171,10 @@ else
 			--from-literal=password=${DEFAULT_PASSWORD} \
 			--dry-run=client -o yaml > "$SECRET_FILE"
 		$kubectl apply -f "$SECRET_FILE"
+	elif [ "$SECRET" = "searxng" ]; then
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG create secret generic $SECRET \
+			--from-literal=SEARXNG_SECRET=${DEFAULT_PASSWORD} \
+			--dry-run=client -o yaml > "$SECRET_FILE"
+		$kubectl --kubeconfig=$EPF_CLUSTER_KUBE_CONFIG apply -f "$SECRET_FILE"
 	fi
 fi
