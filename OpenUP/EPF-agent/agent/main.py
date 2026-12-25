@@ -175,7 +175,7 @@ class EPFAgentBackend(StateBackend):
         try:
             result = await self._call_fs_ext_read_method(
                 session_id=session_id,
-                method="download_file",
+                method="_download_file",
                 cwd=self._session_context.cwd,
                 path=path,
                 params={}
@@ -193,7 +193,7 @@ class EPFAgentBackend(StateBackend):
             path, content = file
             await self._call_fs_ext_write_method(
                 session_id=session_id,
-                method="upload_file",
+                method="_upload_file",
                 cwd=self._session_context.cwd,
                 path=path,
                 params={},
