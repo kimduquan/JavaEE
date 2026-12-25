@@ -547,16 +547,22 @@ export async function* globFs(
 async function handleGlobMethod(path: string, params: Map<string, string>): Promise<GlobResult> {
     try{
         const pattern = params.get("pattern");
+        const globPath = params.get("path");
         const pathSegments = parseSegments(path);
         const workspace = await getWorkspace(pathSegments);
         if(workspace && pattern){
-            const relativePath = pathSegments.slice(1);
             let directoryHandle: FileSystemDirectoryHandle | null = null;
-            if(relativePath.length > 0){
-                const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
-                if(directoryEntry && directoryEntry.handle.kind == "directory"){
-                    directoryHandle = directoryEntry.handle;
+            if(globPath){
+                const relativeSegments = parseSegments(globPath);
+                if(relativeSegments.length > 0){
+                    const directoryEntry = await intakDirectoryEntry(workspace.handle, relativeSegments);
+                    if(directoryEntry && directoryEntry.handle.kind == "directory"){
+                        directoryHandle = directoryEntry.handle;
+                    }
                 }
+	            else{
+	                directoryHandle = workspace.handle;
+	            }
             }
             else{
                 directoryHandle = workspace.handle;
