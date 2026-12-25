@@ -774,7 +774,7 @@ async function callExtensionReadMethod(path: string, context?: HostRequestContex
         case "grep":
             result = await handleGrepMethod(target_path, params);
             break;
-        case "download_file":
+        case "_download_file":
             result = await handleDownloadFileMethod(target_path);
             break;
     }
@@ -796,7 +796,7 @@ async function callExtensionWriteMethod(path: string, content: string, context?:
         case "delete":
             await handleDeleteMethod(target_path);
             break;
-        case "upload_file":
+        case "_upload_file":
             await handleUploadFileMethod(target_path, content);
             break;
     }
