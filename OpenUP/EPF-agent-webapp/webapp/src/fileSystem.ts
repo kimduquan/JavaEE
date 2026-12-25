@@ -774,7 +774,7 @@ async function callExtensionReadMethod(path: string, context?: HostRequestContex
         case "grep":
             result = await handleGrepMethod(target_path, params);
             break;
-        case "_download_file":
+        case "download":
             result = await handleDownloadFileMethod(target_path);
             break;
     }
