@@ -758,6 +758,31 @@ async function handleUploadFileMethod(path: string, content: string): Promise<vo
     }
 }
 
+async function handleWriteFileMethod(path: string, content: string): Promise<void> {
+    const pathSegments = parseSegments(path);
+    const workspace = await getWorkspace(pathSegments);
+    if(workspace){
+        let directoryHandle: FileSystemDirectoryHandle | null = null;
+        const relativePath = pathSegments.slice(1, parseSegments.length - 1);
+        const fileName: string = pathSegments[pathSegments.length - 1];
+        if(relativePath.length > 0){
+            const directoryEntry = await intakDirectoryEntry(workspace.handle, relativePath);
+            if(directoryEntry && directoryEntry.handle.kind == "directory"){
+                directoryHandle = directoryEntry.handle;
+            }
+        }
+        else{
+            directoryHandle = workspace.handle;
+        }
+        if(directoryHandle){
+            const fileHandle = await directoryHandle.getFileHandle(fileName, {create: true});
+            const writable = await fileHandle.createWritable();
+            return await writable.write(content).finally(() => writable.close());
+        }
+    }
+    throw new Error("Path '" + path + "' not found.");
+}
+
 async function callExtensionReadMethod(path: string, context?: HostRequestContext): Promise<string> {
     const url = new URL(path);
     const cwd = url.hostname;
@@ -802,8 +827,11 @@ async function callExtensionWriteMethod(path: string, content: string, context?:
         case "delete":
             await handleDeleteMethod(target_path);
             break;
-        case "_upload_file":
+        case "upload":
             await handleUploadFileMethod(target_path, content);
+            break;
+        case "write":
+            await handleWriteFileMethod(target_path, content);
             break;
     }
 }
