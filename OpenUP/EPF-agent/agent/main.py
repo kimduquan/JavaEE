@@ -274,10 +274,13 @@ class EPFAgentBackend(StateBackend):
         if self._client.client_capabilities.fs.read_text_file is True:
             session_id = get_session_id()
             try:
+                params: dict[str, Any] = {"pattern": pattern}
+                if path is not None:
+                    params["path"] = path
                 result = await self._call_fs_ext_read_method(
                     session_id=session_id,
                     method="glob",
-                    path=path,
+                    path="/",
                     params={"pattern": pattern}
                 )
                 return TypeAdapter(GlobResult).validate_json(result)
