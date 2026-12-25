@@ -148,6 +148,8 @@ class EPFAgentBackend(StateBackend):
     def __init__(self, context: EPFAgentSessionContext):
         super().__init__()
         self._context = context
+        self._client = context.client
+        self._connection = context.connection
 
     async def _call_fs_ext_read_method(self, session_id: str, method: str, path: str, params: dict[str, Any]) -> str :
         cwd = self._context.session_context.cwd
@@ -174,7 +176,7 @@ class EPFAgentBackend(StateBackend):
         try:
             result = await self._call_fs_ext_read_method(
                 session_id=session_id,
-                method="_download_file",
+                method="download",
                 path=path,
                 params={}
             )
@@ -191,7 +193,7 @@ class EPFAgentBackend(StateBackend):
             path, content = file
             await self._call_fs_ext_write_method(
                 session_id=session_id,
-                method="_upload_file",
+                method="upload",
                 path=path,
                 params={},
                 data=content.decode())
@@ -468,7 +470,7 @@ class EPFAgent:
             if agent_model.value == model:
                 return agent_model.model
 
-    def create_sub_agents(self, context: EPFAgentSessionContext) -> Optional[List[SubAgent]]:
+    def create_sub_agents(self, context: EPFAgentSessionContext, backend: BackendProtocol) -> Optional[List[SubAgent]]:
         return None
 
     def get_system_prompt(self) -> SystemMessage:
@@ -514,9 +516,9 @@ class EPFAgent:
         model: BaseChatModel = self.get_model(model=context.session_context.model)
         tools: list[BaseTool] = self.get_tools()
         system_prompt = self.get_system_prompt()
-        subagents = self.create_sub_agents(context=context)
         provider: EPFAgentProvider = self.get_provider()
         backend: BackendProtocol = provider.get_backend(context=context)
+        subagents = self.create_sub_agents(context=context, backend=backend)
         memory: list[str] = self.get_memory(session_context=context.session_context)
         interrupt_on: dict[str, bool | InterruptOnConfig] = self.get_interrupt_on()
         prompt = self.get_prompt()
@@ -577,10 +579,10 @@ class EPFCheckAgent(EPFAgent):
     def __init__(self, prompt, prompt_result, tools, skills, provider):
         super().__init__(prompt, prompt_result, tools, skills, provider)
 
-    def get_middleware(self, session_context: AgentSessionContext, backend: BackendProtocol) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
-        model = self.get_model(model=session_context.model)
+    def get_middleware(self, context: EPFAgentSessionContext, backend: BackendProtocol) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
+        model = self.get_model(model=context.session_context.model)
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
-        middleware.extend(super().get_middleware(session_context=session_context))
+        middleware.extend(super().get_middleware(context=context, backend=backend))
         middleware.append(RubricMiddleware(model=model))
         return middleware
 
@@ -591,12 +593,12 @@ class EPFSupervisorAgent(EPFAgent):
         for agent in agents:
             self._agents.append(agent)
 
-    def create_sub_agents(self, context: EPFAgentSessionContext) -> List[SubAgent]:
+    def create_sub_agents(self, context: EPFAgentSessionContext, backend: BackendProtocol) -> List[SubAgent]:
         sub_agents: List[SubAgent] = []
         for agent in self._agents:
             prompt = agent.get_prompt()
             skills = agent.read_skills(session_context=context.session_context)
-            middleware = agent.get_middleware(context=context)
+            middleware = agent.get_middleware(context=context, backend=backend)
             subagent = SubAgent(
                 name=prompt.name,
                 description=prompt.description,
@@ -715,7 +717,8 @@ class EPFAgentServer(Agent):
 
     def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
         agent = self._get_agent(session_context=session_context)
-        return agent.create_session(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
+        context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
+        return agent.create_session(context=context)
 
     async def delete_session(self, session_id: str, **kwargs: Any) -> DeleteSessionResponse:
         set_session_id(session_id=session_id)
@@ -945,11 +948,11 @@ class EPFAgentFactory:
         agent_tools = self._get_agent_tools(agent_name=agent_name)
         supervisor_prompt_result = self._prompt_results.get(supervisor_prompt.name)
         supervisor_agent = EPFSupervisorAgent(
-            prompt=supervisor_prompt, 
-            prompt_result=supervisor_prompt_result, 
-            agents=agents, 
-            tools=agent_tools, 
-            skills=self._skills, 
+            prompt=supervisor_prompt,
+            prompt_result=supervisor_prompt_result,
+            agents=agents,
+            tools=agent_tools,
+            skills=self._skills,
             provider=self._provider)
         return supervisor_agent
 
