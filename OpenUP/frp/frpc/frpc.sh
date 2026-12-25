@@ -20,5 +20,5 @@ $kubectl --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE delete --wait hpa 
 $helm --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE uninstall --wait frpc
 $helm --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE upgrade --install frpc target/helm/kubernetes/frpc --wait $HELM_VALUES \
 	--set "app.image=$EPF_CLUSTER_IMAGE_REGISTRY/$IMAGE" \
-	--set "app.envs.FRP_SERVER_ADDR=$GATEWAY_IP
+	--set "app.envs.FRP_SERVER_ADDR=$GATEWAY_IP"
 $kubectl --kubeconfig="${KUBE_CONFIG}" --namespace $NAMESPACE autoscale deployment frpc --max 1
