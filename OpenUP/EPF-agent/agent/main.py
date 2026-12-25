@@ -24,7 +24,7 @@ from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
 from langchain.agents.middleware import InterruptOnConfig, TodoListMiddleware
 from deepagents.middleware.filesystem import FilesystemPermission
-from deepagents import DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
+from deepagents import CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.redis import AsyncRedisSaver
 from langgraph.store.redis import AsyncRedisStore
@@ -145,14 +145,12 @@ class FileDownloadResult:
 
 class EPFAgentBackend(StateBackend):
 
-    def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient):
+    def __init__(self, context: EPFAgentSessionContext):
         super().__init__()
-        self._connection: AgentSideConnection = connection
-        self._session_context: AgentSessionContext = session_context
-        self._session: EPFAgentSession = session
-        self._client: EPFAgentClient = client
+        self._context = context
 
-    async def _call_fs_ext_read_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any]) -> str :
+    async def _call_fs_ext_read_method(self, session_id: str, method: str, path: str, params: dict[str, Any]) -> str :
+        cwd = self._context.session_context.cwd
         query = urlencode(params)
         if path.startswith("/"):
             path = cwd + path
@@ -162,7 +160,8 @@ class EPFAgentBackend(StateBackend):
         response = await self._connection.read_text_file(session_id=session_id, path=url)
         return response.content
 
-    async def _call_fs_ext_write_method(self, session_id: str, method: str, cwd: str, path: str, params: dict[str, Any], data: str):
+    async def _call_fs_ext_write_method(self, session_id: str, method: str, path: str, params: dict[str, Any], data: str):
+        cwd = self._context.session_context.cwd
         query = urlencode(params)
         if path.startswith("/"):
             path = cwd + path
@@ -176,7 +175,6 @@ class EPFAgentBackend(StateBackend):
             result = await self._call_fs_ext_read_method(
                 session_id=session_id,
                 method="_download_file",
-                cwd=self._session_context.cwd,
                 path=path,
                 params={}
             )
@@ -194,7 +192,6 @@ class EPFAgentBackend(StateBackend):
             await self._call_fs_ext_write_method(
                 session_id=session_id,
                 method="_upload_file",
-                cwd=self._session_context.cwd,
                 path=path,
                 params={},
                 data=content.decode())
@@ -209,7 +206,6 @@ class EPFAgentBackend(StateBackend):
                 result = await self._call_fs_ext_read_method(
                     session_id=session_id,
                     method="ls",
-                    cwd=self._session_context.cwd,
                     path=path,
                     params={}
                 )
@@ -231,7 +227,6 @@ class EPFAgentBackend(StateBackend):
                 result = await self._call_fs_ext_read_method(
                     session_id=session_id,
                     method="read",
-                    cwd=self._session_context.cwd,
                     path=file_path,
                     params={"offset": offset, "limit": limit}
                     )
@@ -264,7 +259,6 @@ class EPFAgentBackend(StateBackend):
                 result = await self._call_fs_ext_read_method(
                     session_id=session_id,
                     method="grep",
-                    cwd=self._session_context.cwd,
                     path="/",
                     params=params
                     )
@@ -281,7 +275,6 @@ class EPFAgentBackend(StateBackend):
                 result = await self._call_fs_ext_read_method(
                     session_id=session_id,
                     method="glob",
-                    cwd=self._session_context.cwd,
                     path=path,
                     params={"pattern": pattern}
                 )
@@ -302,7 +295,6 @@ class EPFAgentBackend(StateBackend):
                 await self._call_fs_ext_write_method(
                     session_id=session_id,
                     method="write",
-                    cwd=self._session_context.cwd,
                     path=file_path,
                     params={},
                     data=content
@@ -326,7 +318,6 @@ class EPFAgentBackend(StateBackend):
                 await self._call_fs_ext_write_method(
                     session_id=session_id,
                     method="edit",
-                    cwd=self._session_context.cwd,
                     path=file_path,
                     params={"replace_all": replace_all},
                     data=json.dumps({"old_string": old_string, "new_string": new_string})
@@ -344,7 +335,6 @@ class EPFAgentBackend(StateBackend):
                 await self._call_fs_ext_write_method(
                     session_id=session_id,
                     method="delete",
-                    cwd=self._session_context.cwd,
                     path=file_path,
                     params={},
                     data=""
@@ -401,6 +391,13 @@ class EPFAgentContext:
 class EPFAgentResponse:
     """"""
 
+class EPFAgentSessionContext:
+    def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient):
+        self.connection: AgentSideConnection = connection
+        self.session_context: AgentSessionContext = session_context
+        self.session: EPFAgentSession = session
+        self.client: EPFAgentClient = client
+
 class ReadTodosInput(BaseModel):
     status: Literal["pending", "in_progress", "completed"]
 
@@ -429,7 +426,6 @@ class EPFTodoListMiddleware(AgentMiddleware[PlanningState[EPFAgentResponse], EPF
                 )
             ]
 
-
 class EPFAgentProvider:
 
     def __init__(self, checkpointer: Checkpointer, store: BaseStore, cache: BaseCache):
@@ -446,8 +442,8 @@ class EPFAgentProvider:
     def get_cache(self) -> BaseCache:
         return self._cache
 
-    def get_backend(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> BackendProtocol:
-        return CompositeBackend(default=EPFAgentBackend(connection=connection, session_context=session_context, session=session, client=client), routes={})
+    def get_backend(self, context: EPFAgentSessionContext) -> BackendProtocol:
+        return CompositeBackend(default=EPFAgentBackend(context=context), routes={})
 
 class EPFAgent:
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
@@ -472,7 +468,7 @@ class EPFAgent:
             if agent_model.value == model:
                 return agent_model.model
 
-    def create_sub_agents(self, session_context: AgentSessionContext) -> Optional[List[SubAgent]]:
+    def create_sub_agents(self, context: EPFAgentSessionContext) -> Optional[List[SubAgent]]:
         return None
 
     def get_system_prompt(self) -> SystemMessage:
@@ -499,7 +495,7 @@ class EPFAgent:
     def get_permissions(self) -> list[FilesystemPermission]:
         return self._permissions
 
-    def get_middleware(self, session_context: AgentSessionContext) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
+    def get_middleware(self, context: EPFAgentSessionContext, backend: BackendProtocol) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
         return self._middleware
 
     def get_response_format(self) -> ResponseFormat[EPFAgentResponse]:
@@ -514,18 +510,18 @@ class EPFAgent:
     def get_provider(self) -> EPFAgentProvider:
         return self._provider
 
-    def create_session(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient) -> CompiledStateGraph:
-        model: BaseChatModel = self.get_model(session_context.model)
+    def create_session(self, context: EPFAgentSessionContext) -> CompiledStateGraph:
+        model: BaseChatModel = self.get_model(model=context.session_context.model)
         tools: list[BaseTool] = self.get_tools()
         system_prompt = self.get_system_prompt()
-        subagents = self.create_sub_agents(session_context=session_context)
+        subagents = self.create_sub_agents(context=context)
         provider: EPFAgentProvider = self.get_provider()
-        backend: BackendProtocol = provider.get_backend(connection=connection, session_context=session_context, session=session, client=client)
-        memory: list[str] = self.get_memory(session_context=session_context)
+        backend: BackendProtocol = provider.get_backend(context=context)
+        memory: list[str] = self.get_memory(session_context=context.session_context)
         interrupt_on: dict[str, bool | InterruptOnConfig] = self.get_interrupt_on()
         prompt = self.get_prompt()
-        middleware = self.get_middleware(session_context=session_context)
-        skills: list[str] = self.read_skills(session_context=session_context)
+        middleware = self.get_middleware(context=context, backend=backend)
+        skills: list[str] = self.read_skills(session_context=context.session_context)
         permissions: list[FilesystemPermission] = self.get_permissions()
         response_format: ResponseFormat[EPFAgentResponse] = self.get_response_format()
         agent = create_deep_agent(
@@ -549,6 +545,11 @@ class EPFAgent:
             cache=provider.get_cache()
             )
         return agent
+
+    def create_compiled_sub_agent(self, context: EPFAgentSessionContext) -> CompiledSubAgent:
+        session = self.create_session(context=context)
+        prompt = self.get_prompt()
+        return CompiledSubAgent(name=prompt.name, description=prompt.description, runnable=session)
 
 class EPFPlanAgent(EPFAgent):
     def __init__(self, prompt, prompt_result, tools, skills, provider):
@@ -576,7 +577,7 @@ class EPFCheckAgent(EPFAgent):
     def __init__(self, prompt, prompt_result, tools, skills, provider):
         super().__init__(prompt, prompt_result, tools, skills, provider)
 
-    def get_middleware(self, session_context: AgentSessionContext) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
+    def get_middleware(self, session_context: AgentSessionContext, backend: BackendProtocol) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
         model = self.get_model(model=session_context.model)
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
         middleware.extend(super().get_middleware(session_context=session_context))
@@ -586,19 +587,21 @@ class EPFCheckAgent(EPFAgent):
 class EPFSupervisorAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__(prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
-        self._agents: List[EPFAgent] = agents
+        self._agents: List[EPFAgent] = []
+        for agent in agents:
+            self._agents.append(agent)
 
-    def create_sub_agents(self, session_context: AgentSessionContext) -> List[SubAgent]:
+    def create_sub_agents(self, context: EPFAgentSessionContext) -> List[SubAgent]:
         sub_agents: List[SubAgent] = []
         for agent in self._agents:
             prompt = agent.get_prompt()
-            skills = agent.read_skills(session_context=session_context)
-            middleware = agent.get_middleware(session_context=session_context)
+            skills = agent.read_skills(session_context=context.session_context)
+            middleware = agent.get_middleware(context=context)
             subagent = SubAgent(
                 name=prompt.name,
                 description=prompt.description,
                 tools=agent.get_tools(),
-                model=agent.get_model(session_context.model),
+                model=agent.get_model(context.session_context.model),
                 middleware=middleware,
                 interrupt_on=agent.get_interrupt_on(),
                 skills=skills,
