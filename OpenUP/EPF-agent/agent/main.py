@@ -752,6 +752,8 @@ class EPFActionAgent(EPFAgent):
 class EPFSupervisorAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__(prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
+        self._memory: list[str] = [AGENT_MEMORY_FILE]
+        self._skills_dirs: list[str] = [AGENT_SKILLS_DIR]
         self._agents: List[EPFAgent] = []
         for agent in agents:
             self._agents.append(agent)
