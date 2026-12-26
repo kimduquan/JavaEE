@@ -23,7 +23,7 @@ from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
 from langchain.agents.middleware import InterruptOnConfig, TodoListMiddleware
-from deepagents.middleware.filesystem import FilesystemPermission
+from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPermission
 from deepagents import CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.redis import AsyncRedisSaver
@@ -404,18 +404,17 @@ class EPFAgentSessionContext:
         self.client: EPFAgentClient = client
 
 class ReadTodosInput(BaseModel):
-    status: Literal["pending", "in_progress", "completed"]
+    """Input schema for the `read_todos` tool."""
 
-def read_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]], status: Literal["pending", "in_progress", "completed"]) -> list[Todo]:
+def read_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]]) -> list[Todo]:
     todos = runtime.state["todos"]
     result: list[Todo] = []
     for todo in todos:
-        if todo.status == status:
-            result.append(todo)
+        result.append(todo)
     return result
 
-async def aread_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]], status: Literal["pending", "in_progress", "completed"]) -> list[Todo]:
-    return read_todos(runtime=runtime,status=status)
+async def aread_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]]) -> list[Todo]:
+    return read_todos(runtime=runtime)
 
 class EPFTodoListMiddleware(AgentMiddleware[PlanningState[EPFAgentResponse], EPFAgentContext, EPFAgentResponse]):
     def __init__(self):
@@ -423,7 +422,7 @@ class EPFTodoListMiddleware(AgentMiddleware[PlanningState[EPFAgentResponse], EPF
         self.tools = [
             StructuredTool.from_function(
                 name="read_todos",
-                description="read to-do list",
+                description="Use this tool to read the task list for your current work session.",
                 func=read_todos,
                 coroutine=read_todos,
                 args_schema=ReadTodosInput,
@@ -569,18 +568,23 @@ class EPFPlanAgent(EPFAgent):
             ),
             "delete": InterruptOnConfig(
                 allowed_decisions=["reject"]
+            ),
+            "execute": InterruptOnConfig(
+                allowed_decisions=["reject"]
             )
         }
         self._permissions = [FilesystemPermission(operations=["write"],paths=["/**"],mode="deny")]
+        self._fs_tools: list[str] = ["ls", "read_file", "glob", "grep"]
+
+    def get_middleware(self, context: EPFAgentSessionContext, backend: BackendProtocol) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
+        middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
+        middleware.append(FilesystemMiddleware(backend=backend, tools=self._fs_tools, permissions=self._permissions))
+        middleware.extend(super().get_middleware(context=context, backend=backend))
 
 class EPFDoAgent(EPFAgent):
     def __init__(self, prompt, prompt_result, tools, skills, provider):
         super().__init__(prompt, prompt_result, tools, skills, provider)
         self._middleware.append(EPFTodoListMiddleware())
-
-class EPFCheckAgent(EPFAgent):
-    def __init__(self, prompt, prompt_result, tools, skills, provider):
-        super().__init__(prompt, prompt_result, tools, skills, provider)
 
     def get_middleware(self, context: EPFAgentSessionContext, backend: BackendProtocol) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
         model = self.get_model(model=context.session_context.model)
@@ -588,6 +592,14 @@ class EPFCheckAgent(EPFAgent):
         middleware.extend(super().get_middleware(context=context, backend=backend))
         middleware.append(RubricMiddleware(model=model))
         return middleware
+
+class EPFCheckAgent(EPFAgent):
+    def __init__(self, prompt, prompt_result, tools, skills, provider):
+        super().__init__(prompt, prompt_result, tools, skills, provider)
+
+class EPFActionAgent(EPFAgent):
+    def __init__(self, prompt, prompt_result, tools, skills, provider):
+        super().__init__(prompt, prompt_result, tools, skills, provider)
 
 class EPFSupervisorAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
@@ -628,6 +640,7 @@ AGENT = "agent"
 PLAN_AGENT = "plan"
 DO_AGENT = "do"
 CHECK_AGENT = "check"
+ACTION_AGENT = "act"
 
 SERVERS: list[uvicorn.Server] = []
 AGENT_INFO: Implementation = Implementation(
@@ -944,6 +957,8 @@ class EPFAgentFactory:
             return EPFDoAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
         elif agent_name == CHECK_AGENT:
             return EPFCheckAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+        elif agent_name == ACTION_AGENT:
+            return EPFActionAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
         return EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
 
     def _create_supervisor_agent(self, supervisor_prompt: Prompt, agents: List[EPFAgent]) -> EPFSupervisorAgent:
