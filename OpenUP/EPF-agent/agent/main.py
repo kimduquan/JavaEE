@@ -445,10 +445,10 @@ async def aread_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAge
 class EPFTodoListMiddleware(TodoListMiddleware):
     def __init__(self):
         super().__init__()
-        super().tools = [
+        self.tools = [
             StructuredTool.from_function(
                 name="write_todos",
-                description=super().tool_description,
+                description=self.tool_description,
                 func=self.write_todos,
                 coroutine=self.awrite_todos,
                 args_schema=WriteTodosInput,
@@ -596,7 +596,7 @@ class EPFAgent:
         agent_backend: EPFAgentBackend = EPFAgentBackend(context=context)
         backend: BackendProtocol = self.get_backend(context=context, default=agent_backend)
         tools: list[BaseTool] = self.get_tools(context=context, backend=agent_backend)
-        subagents: list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None = self.create_sub_agents(context=context, backend=backend)
+        subagents: list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None = self.create_sub_agents(context=context, backend=agent_backend)
         memory: list[str] = self.get_memory(session_context=context.session_context)
         interrupt_on: dict[str, bool | InterruptOnConfig] = self.get_interrupt_on()
         prompt = self.get_prompt()
@@ -683,6 +683,7 @@ class EPFPlanAgent(EPFAgent):
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
         middleware.append(FilesystemMiddleware(backend=backend, tools=self._fs_tools, permissions=self._permissions))
         middleware.extend(super().get_middleware(context=context, backend=backend))
+        return middleware
 
 class EPFDoAgent(EPFAgent):
     def __init__(self, check_agent: EPFCheckAgent, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
@@ -714,15 +715,6 @@ class EPFDoAgent(EPFAgent):
         prompt = self.get_prompt()
         return CompiledSubAgent(name=prompt.name, description=prompt.description, runnable=RunnablePassthrough.assign(rubric=get_rubic, todos=get_todos) | session)
 
-    async def aread_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
-        return self.read_todos(runtime=runtime)
-
-    def read_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
-        plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
-        if plan:
-            return plan.todos
-        return []
-
 class EPFCheckGrader(EPFSubAgent):
     build_state: Callable[[RubricState, int], Mapping[str, Any]] | None = None
     max_iterations: int = 3
@@ -741,6 +733,15 @@ class EPFCheckAgent(EPFAgent):
             coroutine=self.aread_todos,
             infer_schema=False,
         )
+
+    async def aread_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
+            return self.read_todos(runtime=runtime)
+    
+    def read_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
+        plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
+        if plan:
+            return plan.todos
+        return []
 
     def get_grader(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> EPFCheckGrader:
         model = self.get_model(context.session_context.model)
@@ -1079,7 +1080,6 @@ class EPFAgentFactory:
             agent = tool.metadata.get(AGENT, "")
             if agent == "" or agent == agent_name:
                 agent_tools.append(tool)
-        agent_tools.extend(self._search_tools)
         return agent_tools
 
     def _init_agent_modes(self, agents: List[EPFAgent]) -> List[SessionMode]:
