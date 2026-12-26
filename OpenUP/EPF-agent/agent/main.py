@@ -2,7 +2,6 @@ import asyncio
 import os
 from typing import Any, Callable, List, Literal, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Optional
 from acp import Agent, Client
 from deepagents.backends import CompositeBackend, StateBackend
 from deepagents.middleware import RubricEvaluation, RubricState
@@ -96,8 +95,8 @@ LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/ope
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
-MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp-gateway-192-168-1-242.nip.io/agent/mcp")
-SEARCH_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
+MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:9197/agent/mcp")
+SEARCH_ENABLE = os.environ.get("SEARCH_ENABLE", "false").lower() == "true"
 SEARCH_MCP_SERVER_URL = os.environ.get("SEARCH_MCP_SERVER_URL", "http://mcp-searxng-192-168-1-242.nip.io/mcp")
 REDIS_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
@@ -146,6 +145,11 @@ class EPFAgentClient:
 class FileDownloadResult:
     content: str | None = None
     error: FileOperationError | str | None = None
+
+@dataclass
+class FetchUrlResult:
+    content: str | None = None
+    error: str | None = None
 
 class EPFAgentBackend(StateBackend):
 
@@ -376,6 +380,23 @@ class EPFAgentBackend(StateBackend):
         else:
             return await super().aupload_files(files=files)
 
+    async def afetch_url(self, url: str) -> FetchUrlResult:
+        """Fetch content of a url. Return markdown text"""
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            try:
+                result = await self._call_fs_ext_read_method(
+                    session_id=session_id,
+                    method="fetch",
+                    path="",
+                    params={"url": url}
+                    )
+                return TypeAdapter(FetchUrlResult).validate_json(result)
+            except Exception as ex:
+                return FetchUrlResult(error=ex)
+        else:
+            return FetchUrlResult()
+
 class EPFModel:
     def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
         self.name: str = name
@@ -457,10 +478,11 @@ class EPFTodoListMiddleware(TodoListMiddleware):
 
 class EPFAgentProvider:
 
-    def __init__(self, checkpointer: Checkpointer, store: BaseStore, cache: BaseCache):
+    def __init__(self, checkpointer: Checkpointer, store: BaseStore, cache: BaseCache, search_tools: list[BaseTool]):
         self._checkpointer: Checkpointer = checkpointer
         self._store: BaseStore = store
         self._cache: BaseCache = cache
+        self._search_tools: list[BaseTool] = search_tools
 
     def get_checkpointer(self) -> Checkpointer:
         return self._checkpointer
@@ -470,6 +492,9 @@ class EPFAgentProvider:
 
     def get_cache(self) -> BaseCache:
         return self._cache
+
+    def get_search_tools(self) -> list[BaseTool]:
+        return self._search_tools
 
 def get_rubic(input: dict[str, Any], config: RunnableConfig) -> Any | None:
     plan: EPFPlan | None = config["configurable"].get(PLAN_CONFIG)
@@ -512,8 +537,21 @@ class EPFAgent:
     def get_system_prompt(self) -> SystemMessage:
         return self._system_prompt
 
-    def get_tools(self) -> List[BaseTool]:
-        return self._tools
+    def get_tools(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[BaseTool]:
+        tools: list[BaseTool] = []
+        tools.extend(self._tools)
+        search_tools: list[BaseTool] = []
+        if SEARCH_ENABLE:
+            search_tools = self._provider.get_search_tools()
+        else:
+            search_tools = [
+                StructuredTool.from_function(
+                    name="fetch_url",
+                    coroutine=backend.afetch_url,
+                )
+            ]
+        tools.extend(search_tools)
+        return tools
 
     def get_memory(self, session_context: AgentSessionContext) -> List[str]:
         return self._memory
@@ -553,11 +591,11 @@ class EPFAgent:
 
     def create_session(self, context: EPFAgentSessionContext) -> CompiledStateGraph:
         model: BaseChatModel = self.get_model(model=context.session_context.model)
-        tools: list[BaseTool] = self.get_tools()
         system_prompt = self.get_system_prompt()
         provider: EPFAgentProvider = self.get_provider()
         agent_backend: EPFAgentBackend = EPFAgentBackend(context=context)
         backend: BackendProtocol = self.get_backend(context=context, default=agent_backend)
+        tools: list[BaseTool] = self.get_tools(context=context, backend=agent_backend)
         subagents: list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None = self.create_sub_agents(context=context, backend=backend)
         memory: list[str] = self.get_memory(session_context=context.session_context)
         interrupt_on: dict[str, bool | InterruptOnConfig] = self.get_interrupt_on()
@@ -593,10 +631,11 @@ class EPFAgent:
         skills = self.read_skills(session_context=context.session_context)
         middleware = self.get_middleware(context=context, backend=backend)
         model = self.get_model(context.session_context.model)
+        tools = self.get_tools(context=context, backend=backend)
         return SubAgent(
             name=prompt.name,
             description=prompt.description,
-            tools=self.get_tools(),
+            tools=tools,
             model=model,
             middleware=middleware,
             interrupt_on=self.get_interrupt_on(),
@@ -753,15 +792,16 @@ def get_agent_models() -> list[dict[str, str]]:
         agent_models.append(model.as_dict())
     return agent_models
 
-async def create_agent_provider(redis_saver: AsyncRedisSaver, redis_store: AsyncRedisStore, connection_string: str) -> EPFAgentProvider:
+async def create_agent_provider(redis_saver: AsyncRedisSaver, redis_store: AsyncRedisStore, connection_string: str, search_mcp: MCPAdapter) -> EPFAgentProvider:
     await redis_saver.setup()
     await redis_store.setup()
+    search_tools: list[BaseTool] = await list_tools(mcp=search_mcp)
     redis = RedisConnectionFactory.get_async_redis_connection(connection_string)
     redis_cache = RedisCache(redis=redis)
-    return EPFAgentProvider(checkpointer=redis_saver, store=redis_store, cache=redis_cache)
+    return EPFAgentProvider(checkpointer=redis_saver, store=redis_store, cache=redis_cache, search_tools=search_tools)
 
 def create_local_agent_provider() -> EPFAgentProvider:
-    return EPFAgentProvider(checkpointer=InMemorySaver(), store=InMemoryStore(), cache=InMemoryCache())
+    return EPFAgentProvider(checkpointer=InMemorySaver(), store=InMemoryStore(), cache=InMemoryCache(), search_tools=[])
 
 async def list_tools(mcp: MCPAdapter) -> list[BaseTool]:
     tools = await mcp.client.list_tools()
@@ -1023,14 +1063,12 @@ class EPFAgentFactory:
         mcp: MCPAdapter,
         provider: EPFAgentProvider,
         tools: list[BaseTool],
-        search_tools: list[BaseTool],
         skills: list[Skill],
         prompts: list[Prompt],
         prompt_results: dict[str, GetPromptResult]):
         self._mcp: MCPAdapter = mcp
         self._provider = provider
         self._tools: list[BaseTool] = tools
-        self._search_tools: list[BaseTool] = search_tools
         self._skills: list[Skill] = skills
         self._prompts: list[Prompt] = prompts
         self._prompt_results: dict[str, GetPromptResult] = prompt_results
@@ -1113,16 +1151,15 @@ class EPFAgentFactory:
         modes = SessionModeState(current_mode_id=default_agent_mode.id, available_modes=agent_modes)
         return EPFAgentServer(connection=connection, mcp=self._mcp, path="", agents=agents, modes=modes, models=models)
 
-async def create_agent_factory(mcp: MCPAdapter, search_mcp: MCPAdapter, provider: EPFAgentProvider) -> EPFAgentFactory:
+async def create_agent_factory(mcp: MCPAdapter, provider: EPFAgentProvider) -> EPFAgentFactory:
     tools: list[BaseTool] = await list_tools(mcp=mcp)
-    search_tools: list[BaseTool] = await list_tools(mcp=search_mcp)
     skills: list[Skill] = await read_skills(mcp=mcp)
     prompts: list[Prompt] = await mcp.client.list_prompts()
     prompt_results: dict[str, GetPromptResult] = {}
     for prompt in prompts:
         prompt_result = await mcp.client.get_prompt(name=prompt.name)
         prompt_results[prompt.name] = prompt_result
-    return EPFAgentFactory(mcp=mcp, provider=provider, tools=tools, search_tools=search_tools, skills=skills, prompts=prompts, prompt_results=prompt_results)
+    return EPFAgentFactory(mcp=mcp, provider=provider, tools=tools, skills=skills, prompts=prompts, prompt_results=prompt_results)
 
 async def health_check(request: Request) -> JSONResponse:
     if len(SERVERS) > 0:
@@ -1143,16 +1180,16 @@ async def serve_agent_server(agent_factory: EPFAgentFactory):
 
 async def main() -> None:
     async with MCPAdapter(MCP_SERVER_URL) as mcp:
-        async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
             if REDIS_ENABLE:
                 async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
                     async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
-                        provider = await create_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING)
-                        agent_factory = await create_agent_factory(mcp=mcp, search_mcp=search_mcp, provider=provider)
-                        await serve_agent_server(agent_factory=agent_factory)
+                        async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
+                            provider = await create_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING, search_mcp=search_mcp)
+                            agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+                            await serve_agent_server(agent_factory=agent_factory)
             else:
                 provider = create_local_agent_provider()
-                agent_factory = await create_agent_factory(mcp=mcp, search_mcp=search_mcp, provider=provider)
+                agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
                 await serve_agent_server(agent_factory=agent_factory)
 
 if __name__ == "__main__":
