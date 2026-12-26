@@ -4,8 +4,9 @@ metadata:
   name: searxng
 spec:
   accessModes:
-  - ReadWriteOnce
+  - ReadWriteMany
   resources:
     requests:
       storage: 1Gi
-  storageClassName: ceph-rbd
+  storageClassName: cephfs
+  volumeMode: Filesystem
