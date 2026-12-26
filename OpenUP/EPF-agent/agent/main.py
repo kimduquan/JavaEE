@@ -23,7 +23,7 @@ from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
 from langchain.agents.middleware import InterruptOnConfig, TodoListMiddleware
-from deepagents.middleware.filesystem import FilesystemMiddleware, FilesystemPermission
+from deepagents.middleware.filesystem import _ALL_FS_TOOL_NAMES, _FILE_MUTATION_TOOLS, FilesystemMiddleware, FilesystemPermission
 from deepagents import AsyncSubAgent, CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.redis import AsyncRedisSaver
@@ -510,13 +510,14 @@ def get_todos(input: dict[str, Any], config: RunnableConfig) -> Any | None:
 
 class EPFAgent:
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+        self._name: str = prompt.title
         self._prompt: Prompt = prompt
         self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
         self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
         self._middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
         self._interrupt_on: dict[str, bool | InterruptOnConfig] = {}
-        self._memory: list[str] = [AGENT_MEMORY_FILE]
-        self._permissions: list[FilesystemPermission] = []
+        self._memory: list[str] = [AGENT_MEMORY_FILE, "/" + self._name.upper() + ".md"]
+        self._permissions: list[FilesystemPermission] = [FilesystemPermission(operations=["write"],paths=["/.agents/**"],mode="deny")]
         self._tools: List[BaseTool] = []
         for tool in tools:
             self._tools.append(tool)
@@ -524,7 +525,12 @@ class EPFAgent:
         for skill in skills:
             self._mcp_skills.append(skill)
         self._skills: List[str] = None
+        self._skills_dirs: list[str] = [AGENT_SKILLS_DIR, ".agents/" + self._name.lower() + "/skills"]
         self._provider: EPFAgentProvider = provider
+        self._fs_read_tools: list[str] = []
+        for fs_tool in _ALL_FS_TOOL_NAMES:
+            if fs_tool not in _FILE_MUTATION_TOOLS:
+                self._fs_read_tools.append(fs_tool)
 
     def get_model(self, model: str) -> BaseChatModel:
         for agent_model in MODELS:
@@ -556,12 +562,16 @@ class EPFAgent:
     def get_memory(self, session_context: AgentSessionContext) -> List[str]:
         return self._memory
 
-    def get_interrupt_on(self) -> dict[str, bool | InterruptOnConfig]:
-        return self._interrupt_on
+    def get_interrupt_on(self, context: EPFAgentSessionContext) -> dict[str, bool | InterruptOnConfig]:
+        interrupt_on: dict[str, bool | InterruptOnConfig] = self._interrupt_on.copy()
+        if context.session_context.mode == self._mode.id:
+            for file_mutation_tool in _FILE_MUTATION_TOOLS:
+                interrupt_on[file_mutation_tool] = True
+        return interrupt_on
 
     def read_skills(self, session_context: AgentSessionContext) -> List[str]:
         if self._skills is None:
-            self._skills = [AGENT_SKILLS_DIR]
+            self._skills = self._skills_dirs.copy()
             path = session_context.cwd + "/" + AGENT_SKILLS_DIR
             for mcp_skill in self._mcp_skills:
                 skill_path = mcp_skill.to_directory(path=(path + "/" + mcp_skill.name), overwrite=True)
@@ -572,7 +582,10 @@ class EPFAgent:
         return self._permissions
 
     def get_middleware(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
-        return self._middleware
+        middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
+        middleware.append(FilesystemMiddleware(backend=backend, tools=self._fs_read_tools, permissions=self._permissions))
+        middleware.extend(self._middleware)
+        return middleware
 
     def get_response_format(self) -> ResponseFormat[EPFAgentResponse]:
         return AutoStrategy(schema=EPFAgentResponse)
@@ -598,7 +611,7 @@ class EPFAgent:
         tools: list[BaseTool] = self.get_tools(context=context, backend=agent_backend)
         subagents: list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None = self.create_sub_agents(context=context, backend=agent_backend)
         memory: list[str] = self.get_memory(session_context=context.session_context)
-        interrupt_on: dict[str, bool | InterruptOnConfig] = self.get_interrupt_on()
+        interrupt_on: dict[str, bool | InterruptOnConfig] = self.get_interrupt_on(context=context)
         prompt = self.get_prompt()
         middleware = self.get_middleware(context=context, backend=agent_backend)
         skills: list[str] = self.read_skills(session_context=context.session_context)
@@ -638,7 +651,7 @@ class EPFAgent:
             tools=tools,
             model=model,
             middleware=middleware,
-            interrupt_on=self.get_interrupt_on(),
+            interrupt_on=self.get_interrupt_on(context=context),
             skills=skills,
             permissions=self.get_permissions(),
             response_format=self.get_response_format(),
@@ -662,28 +675,11 @@ class EPFPlanAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__(prompt, prompt_result, tools, skills, provider)
         self._middleware.append(EPFTodoListMiddleware())
-        self._interrupt_on = {
-            "write_file": InterruptOnConfig(
-                allowed_decisions=["reject"]
-            ),
-            "edit_file": InterruptOnConfig(
-                allowed_decisions=["reject"]
-            ),
-            "delete": InterruptOnConfig(
-                allowed_decisions=["reject"]
-            ),
-            "execute": InterruptOnConfig(
-                allowed_decisions=["reject"]
-            )
-        }
-        self._permissions = [FilesystemPermission(operations=["write"],paths=["/**"],mode="deny")]
-        self._fs_tools: list[str] = ["ls", "read_file", "glob", "grep"]
 
-    def get_middleware(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
-        middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
-        middleware.append(FilesystemMiddleware(backend=backend, tools=self._fs_tools, permissions=self._permissions))
-        middleware.extend(super().get_middleware(context=context, backend=backend))
-        return middleware
+    def get_interrupt_on(self, context: EPFAgentSessionContext) -> dict[str, bool | InterruptOnConfig]:
+        interrupt_on = super().get_interrupt_on(context=context)
+        interrupt_on["write_todos"] = InterruptOnConfig(allowed_decisions=["approve","reject","edit","respond"],args_schema=WriteTodosInput)
+        return interrupt_on
 
 class EPFDoAgent(EPFAgent):
     def __init__(self, check_agent: EPFCheckAgent, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
@@ -692,7 +688,7 @@ class EPFDoAgent(EPFAgent):
 
     def get_middleware(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
-        middleware.extend(super().get_middleware(context=context, backend=backend))
+        middleware.extend(self._middleware)
         grader = self._check_agent.get_grader(context=context, backend=backend)
         middleware.append(
             RubricMiddleware(
@@ -736,7 +732,7 @@ class EPFCheckAgent(EPFAgent):
 
     async def aread_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
             return self.read_todos(runtime=runtime)
-    
+
     def read_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
         plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
         if plan:
