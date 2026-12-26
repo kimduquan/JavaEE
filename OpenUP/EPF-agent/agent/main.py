@@ -97,6 +97,7 @@ LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = os.environ.get("PORT", "8123")
 MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp-gateway-192-168-1-242.nip.io/agent/mcp")
+SEARCH_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
 SEARCH_MCP_SERVER_URL = os.environ.get("SEARCH_MCP_SERVER_URL", "http://mcp-searxng-192-168-1-242.nip.io/mcp")
 REDIS_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
 REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
