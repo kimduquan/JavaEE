@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, List
 from acp import Agent
 from deepagents.backends import CompositeBackend
 from deepagents_acp.server import AgentSessionContext
@@ -7,13 +7,11 @@ from langchain.chat_models import BaseChatModel
 from langchain.tools import BaseTool
 from langgraph.pregel import Pregel
 from langgraph.store.base import BaseStore
-from langgraph.store.redis.aio import AsyncRedisStore
-from langgraph.store.memory import InMemoryStore
 from acp.agent.connection import AgentSideConnection
 from deepagents_code.acp import AgentServerACP
-from main import EPFAgentClient, EPFAgentSession, EPFAgentSessionContext, EPFBaseAgentServer, get_session_id
+from main import EPFAgent, EPFAgentClient, EPFAgentProvider, EPFAgentSession, EPFAgentSessionContext, EPFBaseAgentServer, get_session_id
 from deepagents.backends.protocol import SandboxBackendProtocol
-from langgraph.checkpoint.base import BaseCheckpointSaver
+from acp.schema import SessionModeState
 
 CODE_PLAN_AGENT = "plan"
 CODE_BUILD_AGENT = "build"
@@ -27,14 +25,14 @@ class EPFCodeAgentSessionContext(EPFAgentSessionContext):
         return self._session_backend
 
 class EPFCodeAgent:
-    def __init__(self, model: BaseChatModel, system_prompt: str, tools: list[BaseTool], mcp_tools: list[BaseTool], rubric_model: BaseChatModel, provider: EPFCodeAgentProvider):
+    def __init__(self, model: BaseChatModel, system_prompt: str, tools: list[BaseTool], mcp_tools: list[BaseTool], rubric_model: BaseChatModel, provider: EPFAgentProvider):
         self._model: BaseChatModel = model
         self._tools: list[BaseTool] = tools
         self._mcp_tools: list[BaseTool] = mcp_tools
         self._agent_session_contexts: dict[str, EPFCodeAgentSessionContext] = {}
         self._system_prompt: str = system_prompt
         self._rubric_model: BaseChatModel = rubric_model
-        self._provider: EPFCodeAgentProvider = provider
+        self._provider: EPFAgentProvider = provider
 
     def get_model(self, session_context: AgentSessionContext) -> BaseChatModel:
         return self._model
@@ -54,7 +52,7 @@ class EPFCodeAgent:
     def get_rubric_model(self, session_context: AgentSessionContext) -> BaseChatModel:
         return self._rubric_model
 
-    def get_provider(self) -> EPFCodeAgentProvider:
+    def get_provider(self) -> EPFAgentProvider:
         return self._provider
 
     def create_agent_session(self, session_context: AgentSessionContext) -> Pregel[Any, Any, Any, Any]:
@@ -92,35 +90,28 @@ class EPFCodePlanAgent(EPFCodeAgent):
     pass
 
 class EPFCodeAgentServer(EPFBaseAgentServer):
-    def __init__(self, connection: AgentSideConnection, store: BaseStore):
-        super().__init__(connection=connection)
-        self._acp_agent = AgentServerACP(agent=self.create_agent_session, store=store)
+    def __init__(self, connection: AgentSideConnection, agents: list[EPFCodeAgent], modes: SessionModeState, models: list[dict[str, str]], store: BaseStore):
+        super().__init__(connection=connection, agents=agents)
+        self._acp_agent = AgentServerACP(self.create_agent_session, modes, models, True, store)
+        self._agents: List[EPFCodeAgent] = []
+        for agent in agents:
+            self._agents.append(agent)
+
+    def _get_agent(self, session_context: AgentSessionContext) -> EPFCodeAgent:
+        for agent in self._agents:
+            if agent.get_mode().id == session_context.mode:
+                return agent
+        raise ValueError(f"Agent mode {session_context.mode} not found.")
 
     def create_agent_session(self, session_context: AgentSessionContext) -> Pregel[Any, Any, Any, Any]:
-        graph, backend = create_cli_agent()
-
-class EPFCodeAgentProvider():
-    def __init__(self, store: BaseStore, checkpointer: BaseCheckpointSaver):
-        self._store: BaseStore = store
-        self._checkpointer: BaseCheckpointSaver = checkpointer
-
-    def get_store(self) -> BaseStore:
-        return self._store
-
-    def get_checkpointer(self) -> BaseCheckpointSaver:
-        return self._checkpointer
+        agent = self._get_agent(session_context=session_context)
+        context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
+        return agent.create_agent_session(context=context)
 
 class EPFCodeAgentFactory():
-    def __init__(self, provider: EPFCodeAgentProvider):
-        self._provider: EPFCodeAgentProvider = provider
+    def __init__(self, provider: EPFAgentProvider):
+        self._provider: EPFAgentProvider = provider
 
     def create_agent_connection(self, connection: AgentSideConnection) -> Agent:
         store: BaseStore = self._provider.get_store()
         return EPFCodeAgentServer(connection=connection, store=store)
-
-async def create_code_agent_provider(redis_store: AsyncRedisStore) -> EPFCodeAgentProvider:
-    await redis_store.setup()
-    return EPFCodeAgentProvider(store=redis_store)
-
-def create_local_code_agent_provider() -> EPFCodeAgentProvider:
-    return EPFCodeAgentProvider(store=InMemoryStore())

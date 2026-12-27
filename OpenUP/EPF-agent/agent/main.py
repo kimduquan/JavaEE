@@ -88,6 +88,7 @@ from langchain_core.tools import StructuredTool
 from langchain.agents.middleware.todo import Todo
 from langchain_core.runnables import RunnableConfig, RunnablePassthrough
 from langchain_quickjs import CodeInterpreterMiddleware
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -479,13 +480,13 @@ class EPFTodoListMiddleware(TodoListMiddleware):
 
 class EPFAgentProvider:
 
-    def __init__(self, checkpointer: Checkpointer, store: BaseStore, cache: BaseCache, search_tools: list[BaseTool]):
-        self._checkpointer: Checkpointer = checkpointer
+    def __init__(self, checkpointer: BaseCheckpointSaver, store: BaseStore, cache: BaseCache, search_tools: list[BaseTool]):
+        self._checkpointer: BaseCheckpointSaver = BaseCheckpointSaver
         self._store: BaseStore = store
         self._cache: BaseCache = cache
         self._search_tools: list[BaseTool] = search_tools
 
-    def get_checkpointer(self) -> Checkpointer:
+    def get_checkpointer(self) -> BaseCheckpointSaver:
         return self._checkpointer
 
     def get_store(self) -> BaseStore:
@@ -800,7 +801,6 @@ class EPFActionAgent(EPFAgent):
 class EPFSupervisorAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__("CompiledSubAgent", prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
-        self._middleware.append(CodeInterpreterMiddleware())
         self._memory: list[str] = [AGENT_MEMORY_FILE]
         self._skills_dirs: list[str] = [AGENT_SKILLS_DIR]
         self._agents: List[EPFAgent] = []
@@ -877,43 +877,13 @@ async def read_skills(mcp: MCPAdapter) -> list[Skill]:
 class EPFBaseAgentServer(Agent):
     def __init__(
             self,
-            connection: AgentSideConnection,
-            mcp: MCPAdapter,
-            path: str,
-            agents: List[EPFAgent]
+            connection: AgentSideConnection
         ) -> None:
         self._connection: AgentSideConnection = connection
-        self._mcp: MCPAdapter = mcp
-        self._path: str = path
         self._acp_agent = None
-        if not self._path.endswith("/"):
-            self._path = self._path + "/"
-        self._agents: List[EPFAgent] = []
-        for agent in agents:
-            self._agents.append(agent)
         self._client: EPFAgentClient = None
         self._sessions: dict[str, EPFAgentSession] = {}
         self._new_session: EPFAgentSession = None
-
-    def get_agent(self, session_context: AgentSessionContext) -> EPFAgent:
-        for agent in self._agents:
-            if agent.get_mode().id == session_context.mode:
-                return agent
-        raise ValueError(f"Agent mode {session_context.mode} not found.")
-
-    async def list_skills(self, params: dict[str, Any]) -> dict[str, Any]:
-        skills = await read_skills(self._mcp)
-        return {
-                "skills": [
-                    {
-                        "name": skill.name,
-                        "description": skill.description,
-                        "path": skill.to_directory(path=(self._path + skill.name)),
-                        "scope": "user",
-                    }
-                    for skill in skills
-                ]
-            }
 
 
     async def delete_session(self, session_id: str, **kwargs: Any) -> DeleteSessionResponse:
@@ -1110,13 +1080,40 @@ class EPFAgentServer(EPFBaseAgentServer):
         modes: SessionModeState,
         models: list[dict[str, str]]
     ):
-        super().__init__(connection=connection, mcp=mcp, path=path, agents=agents)
+        super().__init__(connection=connection)
         self._acp_agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
+        self._mcp: MCPAdapter = mcp
+        self._path: str = path
+        if not self._path.endswith("/"):
+            self._path = self._path + "/"
+        self._agents: List[EPFAgent] = []
+        for agent in agents:
+            self._agents.append(agent)
+
+    def _get_agent(self, session_context: AgentSessionContext) -> EPFAgent:
+        for agent in self._agents:
+            if agent.get_mode().id == session_context.mode:
+                return agent
+        raise ValueError(f"Agent mode {session_context.mode} not found.")
 
     def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
-        agent = self.get_agent(session_context=session_context)
+        agent = self._get_agent(session_context=session_context)
         context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
         return agent.create_session(context=context)
+
+    async def list_skills(self, params: dict[str, Any]) -> dict[str, Any]:
+        skills = await read_skills(self._mcp)
+        return {
+                "skills": [
+                    {
+                        "name": skill.name,
+                        "description": skill.description,
+                        "path": skill.to_directory(path=(self._path + skill.name)),
+                        "scope": "user",
+                    }
+                    for skill in skills
+                ]
+            }
 
 class EPFAgentFactory:
     def __init__(self,
