@@ -25,9 +25,8 @@ The EPF Agent is a sophisticated, protocol-driven agent system built using LangG
 - **Current Version:** 0.1.0
 - **Core Architecture:** A sophisticated Supervisor-based system built on LangGraph. The `EPFSupervisorAgent` orchestrates a non-linear, feedback-driven loop involving specialized agents:
     - `EPFPlanAgent`: Focuses on defining goals, breaking down tasks into verifiable 'To-Do' lists, and defining evaluation criteria (Rubric).
-    - `EPFDoAgent`: The primary executor. It handles action selection, tool usage, and integrates the execution logic into the Rubric-based evaluation loop.
-    - `EPFCheckAgent`: Responsible for correctness and verification, utilizing structured feedback (e.g., reading the To-Do list) to validate the state of the execution.
-
+    - `EPFDoAgent`: The primary executor. It handles action selection, tool usage, and integrates the execution logic into a continuous feedback loop driven by `RubricMiddleware` and the `EPFCheckAgent`.
+    - `EPFCheckAgent`: Responsible for correctness and verification. It receives feedback from the execution state (including To-Do lists) and provides structured validation to the `EPFDoAgent`.
 ## 🐍 Technology Stack
 - **Language:** Python 3.14+
 - **Framework:** LangChain, LangGraph, LangChain-litellm
