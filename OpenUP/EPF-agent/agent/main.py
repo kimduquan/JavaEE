@@ -22,7 +22,7 @@ from langchain.agents.middleware.types import (
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
-from langchain.agents.middleware import ClearToolUsesEdit, ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware, TodoListMiddleware, ToolErrorMiddleware
+from langchain.agents.middleware import ClearToolUsesEdit, ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware, TodoListMiddleware
 from deepagents.middleware.filesystem import _ALL_FS_TOOL_NAMES, _FILE_MUTATION_TOOLS, FilesystemMiddleware, FilesystemPermission
 from deepagents import AsyncSubAgent, CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
@@ -437,15 +437,10 @@ class EPFAgentSessionContext:
         self.session: EPFAgentSession = session
         self.client: EPFAgentClient = client
 
-def read_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]]) -> list[Todo]:
-    todos = runtime.state["todos"]
-    result: list[Todo] = []
-    for todo in todos:
-        result.append(todo)
-    return result
+class WriteRubricInput(BaseModel):
+    """Input schema for the `write_rubric` tool."""
 
-async def aread_todos(runtime: ToolRuntime[EPFAgentContext, PlanningState[EPFAgentResponse]]) -> list[Todo]:
-    return read_todos(runtime=runtime)
+    rubric: str
 
 class EPFTodoListMiddleware(TodoListMiddleware):
     def __init__(self):
@@ -523,10 +518,9 @@ class EPFAgent:
         self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
         self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
         self._middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
-            ToolErrorMiddleware(),
             ModelRetryMiddleware(max_retries=LLM_MAX_RETRIES, backoff_factor=LLM_BACKOFF_FACTOR, initial_delay=LLM_INITIAL_DELAY, max_delay=LLM_MAX_DELAY),
-            PIIMiddleware(),
-            ContextEditingMiddleware(edits=[ClearToolUsesEdit()],token_count_method="model")
+            PIIMiddleware(pii_type="credit_card"),
+            ContextEditingMiddleware()
         ]
         self._interrupt_on: dict[str, bool | InterruptOnConfig] = {}
         self._memory: list[str] = [AGENT_MEMORY_FILE, "/" + self._name.upper() + ".md"]
@@ -544,6 +538,28 @@ class EPFAgent:
         for fs_tool in _ALL_FS_TOOL_NAMES:
             if fs_tool not in _FILE_MUTATION_TOOLS:
                 self._fs_read_tools.append(fs_tool)
+        self._read_todos_tool: BaseTool = StructuredTool.from_function(
+            name="read_todos",
+            description="Use this tool to receive structured task list for your current work session.",
+            func=self.read_todos,
+            coroutine=self.aread_todos,
+            infer_schema=False,
+        )
+        self._read_rubric_tool: BaseTool = StructuredTool.from_function(
+            name="read_rubric",
+            description="Use this tool to receive rubric for your current work session.",
+            func=self.read_rubric,
+            coroutine=self.aread_rubric,
+            infer_schema=False,
+        )
+        self._write_rubric_tool: BaseTool = StructuredTool.from_function(
+            name="write_rubric",
+            description="Use this tool to write a rubric for your current work session.",
+            func=self.write_rubric,
+            coroutine=self.awrite_rubric,
+            args_schema=WriteRubricInput,
+            infer_schema=False,
+        )
 
     def get_model(self, model: str) -> BaseChatModel:
         for agent_model in MODELS:
@@ -676,6 +692,34 @@ class EPFAgent:
             prompt = self.get_prompt()
             return CompiledSubAgent(name=prompt.name, description=prompt.description, runnable=RunnablePassthrough.assign(rubric=get_rubic, todos=get_todos) | session)
 
+    async def aread_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
+            return self.read_todos(runtime=runtime)
+
+    def read_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
+        plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
+        if plan:
+            return plan.todos
+        return []
+
+    async def aread_rubric(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> str:
+        return self.read_rubric(runtime=runtime)
+
+    def read_rubric(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> str:
+        plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
+        if plan:
+            return plan.rubric
+        return ""
+
+    async def awrite_rubric(self, runtime: ToolRuntime[Any, AgentState[Any]], rubric: str):
+            return self.write_rubric(runtime=runtime, rubric=rubric)
+
+    def write_rubric(self, runtime: ToolRuntime[Any, AgentState[Any]], rubric: str):
+        plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
+        if plan is None:
+            plan = EPFPlan()
+        plan.rubric = rubric
+        runtime.config["configurable"][PLAN_CONFIG] = plan
+
 class EPFSubAgent:
 
     model: BaseChatModel
@@ -693,10 +737,12 @@ class EPFPlanAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__("CompiledSubAgent", prompt, prompt_result, tools, skills, provider)
         self._middleware.append(EPFTodoListMiddleware())
+        self._tools.append(self._write_rubric_tool)
 
     def get_interrupt_on(self, context: EPFAgentSessionContext) -> dict[str, bool | InterruptOnConfig]:
         interrupt_on = super().get_interrupt_on(context=context)
         interrupt_on["write_todos"] = InterruptOnConfig(allowed_decisions=["approve","reject","edit","respond"],args_schema=WriteTodosInput)
+        interrupt_on["write_rubric"] = InterruptOnConfig(allowed_decisions=["approve","reject","edit","respond"],args_schema=WriteTodosInput)
         return interrupt_on
 
 class EPFDoAgent(EPFAgent):
@@ -704,6 +750,7 @@ class EPFDoAgent(EPFAgent):
         super().__init__("CompiledSubAgent", prompt, prompt_result, tools, skills, provider)
         self._check_agent: EPFCheckAgent = check_agent
         self._middleware.append(CodeInterpreterMiddleware())
+        self._tools.append(self._read_todos_tool)
 
     def get_middleware(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
@@ -736,22 +783,8 @@ class EPFCheckGrader(EPFSubAgent):
 class EPFCheckAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__("SubAgent", prompt, prompt_result, tools, skills, provider)
-        self._read_todos_tool: BaseTool = StructuredTool.from_function(
-            name="read_todos",
-            description="Use this tool to receive structured task list for your current work session.",
-            func=self.read_todos,
-            coroutine=self.aread_todos,
-            infer_schema=False,
-        )
-
-    async def aread_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
-            return self.read_todos(runtime=runtime)
-
-    def read_todos(self, runtime: ToolRuntime[Any, AgentState[Any]]) -> list[Todo]:
-        plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
-        if plan:
-            return plan.todos
-        return []
+        self._tools.append(self._read_todos_tool)
+        self._tools.append(self._read_rubric_tool)
 
     def get_grader(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> EPFCheckGrader:
         model = self.get_model(context.session_context.model)
