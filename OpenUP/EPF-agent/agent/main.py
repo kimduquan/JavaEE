@@ -22,7 +22,7 @@ from langchain.agents.middleware.types import (
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
-from langchain.agents.middleware import InterruptOnConfig, TodoListMiddleware
+from langchain.agents.middleware import ClearToolUsesEdit, ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware, TodoListMiddleware, ToolErrorMiddleware
 from deepagents.middleware.filesystem import _ALL_FS_TOOL_NAMES, _FILE_MUTATION_TOOLS, FilesystemMiddleware, FilesystemPermission
 from deepagents import AsyncSubAgent, CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
@@ -108,6 +108,10 @@ REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" 
 AGENT_SKILLS_DIR = ".agents/skills"
 AGENT_MEMORY_FILE = "/AGENTS.md"
 PLAN_CONFIG = "plan"
+LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "2"))
+LLM_BACKOFF_FACTOR = float(os.environ.get("LLM_BACKOFF_FACTOR", "2"))
+LLM_INITIAL_DELAY = float(os.environ.get("LLM_INITIAL_DELAY", "1"))
+LLM_MAX_DELAY = float(os.environ.get("LLM_MAX_DELAY", "60"))
 
 SESSION_ID: ContextVar[str] = ContextVar("SESSION_ID", default=None)
 
@@ -518,7 +522,12 @@ class EPFAgent:
         self._prompt: Prompt = prompt
         self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
         self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
-        self._middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
+        self._middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
+            ToolErrorMiddleware(),
+            ModelRetryMiddleware(max_retries=LLM_MAX_RETRIES, backoff_factor=LLM_BACKOFF_FACTOR, initial_delay=LLM_INITIAL_DELAY, max_delay=LLM_MAX_DELAY),
+            PIIMiddleware(),
+            ContextEditingMiddleware(edits=[ClearToolUsesEdit()],token_count_method="model")
+        ]
         self._interrupt_on: dict[str, bool | InterruptOnConfig] = {}
         self._memory: list[str] = [AGENT_MEMORY_FILE, "/" + self._name.upper() + ".md"]
         self._permissions: list[FilesystemPermission] = [FilesystemPermission(operations=["write"],paths=["/.agents/**"],mode="deny")]
