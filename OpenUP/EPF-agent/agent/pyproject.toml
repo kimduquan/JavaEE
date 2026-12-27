@@ -9,5 +9,6 @@ dependencies = [
     "langchain-quickjs==0.4.3",
     "langgraph-checkpoint-redis==0.7.0",
     "langchain[mcp]==1.7.1",
-    "uvicorn==0.58.0"
+    "uvicorn==0.58.0",
+    "deepagents-code>=0.2.30",
 ]

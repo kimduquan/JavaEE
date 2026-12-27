@@ -22,12 +22,13 @@ from langchain.agents.middleware.types import (
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
 from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
-from langchain.agents.middleware import ClearToolUsesEdit, ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware, TodoListMiddleware
+from langchain.agents.middleware import ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware, TodoListMiddleware
 from deepagents.middleware.filesystem import _ALL_FS_TOOL_NAMES, _FILE_MUTATION_TOOLS, FilesystemMiddleware, FilesystemPermission
 from deepagents import AsyncSubAgent, CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.redis import AsyncRedisSaver
 from langgraph.store.redis import AsyncRedisStore
+import litellm
 from mcp_types import GetPromptResult, Prompt
 from redisvl.redis.connection import RedisConnectionFactory
 from acp.schema import SessionMode, SessionModeState
@@ -873,20 +874,18 @@ async def read_skills(mcp: MCPAdapter) -> list[Skill]:
             skills.append(skill)
     return skills
 
-class EPFAgentServer(Agent):
+class EPFBaseAgentServer(Agent):
     def __init__(
             self,
             connection: AgentSideConnection,
             mcp: MCPAdapter,
             path: str,
-            agents: List[EPFAgent],
-            modes: SessionModeState,
-            models: list[dict[str, str]]
+            agents: List[EPFAgent]
         ) -> None:
         self._connection: AgentSideConnection = connection
         self._mcp: MCPAdapter = mcp
         self._path: str = path
-        self._acp_agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
+        self._acp_agent = None
         if not self._path.endswith("/"):
             self._path = self._path + "/"
         self._agents: List[EPFAgent] = []
@@ -896,7 +895,7 @@ class EPFAgentServer(Agent):
         self._sessions: dict[str, EPFAgentSession] = {}
         self._new_session: EPFAgentSession = None
 
-    def _get_agent(self, session_context: AgentSessionContext) -> EPFAgent:
+    def get_agent(self, session_context: AgentSessionContext) -> EPFAgent:
         for agent in self._agents:
             if agent.get_mode().id == session_context.mode:
                 return agent
@@ -916,10 +915,6 @@ class EPFAgentServer(Agent):
                 ]
             }
 
-    def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
-        agent = self._get_agent(session_context=session_context)
-        context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
-        return agent.create_session(context=context)
 
     async def delete_session(self, session_id: str, **kwargs: Any) -> DeleteSessionResponse:
         set_session_id(session_id=session_id)
@@ -1105,6 +1100,24 @@ class EPFAgentServer(Agent):
     def on_connect(self, conn: Client) -> None:
         self._acp_agent.on_connect(conn=conn)
 
+class EPFAgentServer(EPFBaseAgentServer):
+    def __init__(
+        self,
+        connection: AgentSideConnection,
+        mcp: MCPAdapter,
+        path: str,
+        agents: List[EPFAgent],
+        modes: SessionModeState,
+        models: list[dict[str, str]]
+    ):
+        super().__init__(connection=connection, mcp=mcp, path=path, agents=agents)
+        self._acp_agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
+
+    def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
+        agent = self.get_agent(session_context=session_context)
+        context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
+        return agent.create_session(context=context)
+
 class EPFAgentFactory:
     def __init__(self,
         mcp: MCPAdapter,
@@ -1225,18 +1238,20 @@ async def serve_agent_server(agent_factory: EPFAgentFactory):
     await server.serve()
 
 async def main() -> None:
+    if DEBUG:
+        litellm.turn_on_debug()
     async with MCPAdapter(MCP_SERVER_URL) as mcp:
-            if REDIS_ENABLE:
-                async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
-                    async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
-                        async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
-                            provider = await create_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING, search_mcp=search_mcp)
-                            agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
-                            await serve_agent_server(agent_factory=agent_factory)
-            else:
-                provider = create_local_agent_provider()
-                agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
-                await serve_agent_server(agent_factory=agent_factory)
+        if REDIS_ENABLE:
+            async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
+                async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
+                    async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
+                        provider = await create_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING, search_mcp=search_mcp)
+                        agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+                        await serve_agent_server(agent_factory=agent_factory)
+        else:
+            provider = create_local_agent_provider()
+            agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+            await serve_agent_server(agent_factory=agent_factory)
 
 if __name__ == "__main__":
     asyncio.run(main())
