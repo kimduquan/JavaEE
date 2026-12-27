@@ -509,9 +509,12 @@ def get_todos(input: dict[str, Any], config: RunnableConfig) -> Any | None:
         return plan.todos
     return None
 
+SubAgentType = Literal["SubAgent"] | Literal["CompiledSubAgent"]
+
 class EPFAgent:
-    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+    def __init__(self, sub_agent_type: SubAgentType, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         self._name: str = prompt.title
+        self._sub_agent_type: SubAgentType = sub_agent_type
         self._prompt: Prompt = prompt
         self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
         self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
@@ -641,23 +644,28 @@ class EPFAgent:
         return agent
 
     def create_sub_agent_session(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> SubAgent | CompiledSubAgent | AsyncSubAgent:
-        prompt = self.get_prompt()
-        skills = self.read_skills(session_context=context.session_context)
-        middleware = self.get_middleware(context=context, backend=backend)
-        model = self.get_model(context.session_context.model)
-        tools = self.get_tools(context=context, backend=backend)
-        return SubAgent(
-            name=prompt.name,
-            description=prompt.description,
-            tools=tools,
-            model=model,
-            middleware=middleware,
-            interrupt_on=self.get_interrupt_on(context=context),
-            skills=skills,
-            permissions=self.get_permissions(),
-            response_format=self.get_response_format(),
-            system_prompt=self.get_system_prompt().content
-            )
+        if self._sub_agent_type == "SubAgent":
+            prompt = self.get_prompt()
+            skills = self.read_skills(session_context=context.session_context)
+            middleware = self.get_middleware(context=context, backend=backend)
+            model = self.get_model(context.session_context.model)
+            tools = self.get_tools(context=context, backend=backend)
+            return SubAgent(
+                name=prompt.name,
+                description=prompt.description,
+                tools=tools,
+                model=model,
+                middleware=middleware,
+                interrupt_on=self.get_interrupt_on(context=context),
+                skills=skills,
+                permissions=self.get_permissions(),
+                response_format=self.get_response_format(),
+                system_prompt=self.get_system_prompt().content
+                )
+        else:
+            session = self.create_session(context=context)
+            prompt = self.get_prompt()
+            return CompiledSubAgent(name=prompt.name, description=prompt.description, runnable=RunnablePassthrough.assign(rubric=get_rubic, todos=get_todos) | session)
 
 class EPFSubAgent:
 
@@ -674,7 +682,7 @@ class EPFSubAgent:
 
 class EPFPlanAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
-        super().__init__(prompt, prompt_result, tools, skills, provider)
+        super().__init__("CompiledSubAgent", prompt, prompt_result, tools, skills, provider)
         self._middleware.append(EPFTodoListMiddleware())
 
     def get_interrupt_on(self, context: EPFAgentSessionContext) -> dict[str, bool | InterruptOnConfig]:
@@ -684,7 +692,7 @@ class EPFPlanAgent(EPFAgent):
 
 class EPFDoAgent(EPFAgent):
     def __init__(self, check_agent: EPFCheckAgent, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
-        super().__init__(prompt, prompt_result, tools, skills, provider)
+        super().__init__("CompiledSubAgent", prompt, prompt_result, tools, skills, provider)
         self._check_agent: EPFCheckAgent = check_agent
         self._middleware.append(CodeInterpreterMiddleware())
 
@@ -708,11 +716,6 @@ class EPFDoAgent(EPFAgent):
             )
         return middleware
 
-    def create_sub_agent_session(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> SubAgent | CompiledSubAgent | AsyncSubAgent:
-        session = self.create_session(context=context)
-        prompt = self.get_prompt()
-        return CompiledSubAgent(name=prompt.name, description=prompt.description, runnable=RunnablePassthrough.assign(rubric=get_rubic, todos=get_todos) | session)
-
 class EPFCheckGrader(EPFSubAgent):
     build_state: Callable[[RubricState, int], Mapping[str, Any]] | None = None
     max_iterations: int = 3
@@ -723,7 +726,7 @@ class EPFCheckGrader(EPFSubAgent):
 
 class EPFCheckAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
-        super().__init__(prompt, prompt_result, tools, skills, provider)
+        super().__init__("SubAgent", prompt, prompt_result, tools, skills, provider)
         self._read_todos_tool: BaseTool = StructuredTool.from_function(
             name="read_todos",
             description="Use this tool to receive structured task list for your current work session.",
@@ -749,11 +752,11 @@ class EPFCheckAgent(EPFAgent):
 
 class EPFActionAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
-        super().__init__(prompt, prompt_result, tools, skills, provider)
+        super().__init__("SubAgent", prompt, prompt_result, tools, skills, provider)
 
 class EPFSupervisorAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
-        super().__init__(prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
+        super().__init__("CompiledSubAgent", prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
         self._middleware.append(CodeInterpreterMiddleware())
         self._memory: list[str] = [AGENT_MEMORY_FILE]
         self._skills_dirs: list[str] = [AGENT_SKILLS_DIR]
