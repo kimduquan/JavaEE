@@ -86,6 +86,7 @@ from pydantic import BaseModel, TypeAdapter
 from langchain_core.tools import StructuredTool
 from langchain.agents.middleware.todo import Todo
 from langchain_core.runnables import RunnableConfig, RunnablePassthrough
+from langchain_quickjs import CodeInterpreterMiddleware
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -685,6 +686,7 @@ class EPFDoAgent(EPFAgent):
     def __init__(self, check_agent: EPFCheckAgent, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__(prompt, prompt_result, tools, skills, provider)
         self._check_agent: EPFCheckAgent = check_agent
+        self._middleware.append(CodeInterpreterMiddleware())
 
     def get_middleware(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[AgentMiddleware[AgentState[Any], None, Any]]:
         middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = []
@@ -752,6 +754,7 @@ class EPFActionAgent(EPFAgent):
 class EPFSupervisorAgent(EPFAgent):
     def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__(prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
+        self._middleware.append(CodeInterpreterMiddleware())
         self._memory: list[str] = [AGENT_MEMORY_FILE]
         self._skills_dirs: list[str] = [AGENT_SKILLS_DIR]
         self._agents: List[EPFAgent] = []
