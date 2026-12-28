@@ -11,7 +11,7 @@ from langchain.agents.middleware.todo import PlanningState, WriteTodosInput
 from langchain_core.language_models import BaseChatModel
 from langchain_litellm.chat_models.litellm import ChatLiteLLM
 from langgraph.cache.redis import RedisCache
-from langgraph.graph.state import Checkpointer, Command, CompiledStateGraph, dataclass
+from langgraph.graph.state import Command, CompiledStateGraph, dataclass
 from langgraph.prebuilt import ToolRuntime
 from langgraph.pregel import Pregel
 from langgraph.store.base import BaseStore
@@ -79,7 +79,7 @@ from acp.schema import (
     UnarchiveSessionResponse,
 )
 from contextvars import ContextVar
-from acp.http.asgi import create_asgi_app
+from acp.http.asgi import create_asgi_app, ACP_ENDPOINT_PATH
 import uvicorn
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -92,6 +92,8 @@ from langchain_core.runnables import RunnableConfig, RunnablePassthrough
 from langchain_quickjs import CodeInterpreterMiddleware
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from litellm.utils import register_model
+from starlette.applications import Starlette
+from starlette.routing import Mount
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -1273,7 +1275,15 @@ async def health_check(request: Request) -> JSONResponse:
     return JSONResponse({"status": "down"}, status_code=500)
 
 async def serve_agent_server(agent_factory: EPFAgentFactory):
-    app = create_asgi_app(agent_factory=agent_factory.create_agent_connection)
+    agent_app = create_asgi_app(agent_factory=agent_factory.create_agent_connection)
+    code_agent_app = create_asgi_app(agent_factory=agent_factory.create_agent_connection)
+    app = Starlette(
+        debug=DEBUG,
+        routes=[
+            Mount("/code/", app=code_agent_app, name="epf-code-agent"),
+            Mount("/", app=agent_app, name="epf-agent"),
+        ]
+    )
     app.add_route(path="/healthz", route=health_check, methods=["GET"], name="healthz", include_in_schema=False)
     config = uvicorn.Config(app=app, host=HOST, port=int(PORT))
     config.load_app()
