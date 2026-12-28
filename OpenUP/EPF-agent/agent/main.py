@@ -1,9 +1,9 @@
 from abc import abstractmethod
 import asyncio
-import os
 from typing import Any, Callable, List, Literal, Mapping, Sequence
 from dataclasses import dataclass
 from acp import Agent, Client
+from config import AGENT_NAME, AGENT_TITLE, AGENT_VERSION, DEBUG, HOST, LLM, LLM_API_KEY, LLM_API_URL, LLM_BACKOFF_FACTOR, LLM_INITIAL_DELAY, LLM_MAX_DELAY, LLM_MAX_RETRIES, LLM_NAME, MCP_SERVER_URL, PORT, REDIS_CONNECTION_STRING, REDIS_ENABLE, SEARCH_ENABLE, SEARCH_MCP_SERVER_URL
 from deepagents.backends import CompositeBackend, StateBackend
 from deepagents.middleware import RubricEvaluation, RubricState
 from fastmcp import Skill
@@ -79,7 +79,7 @@ from acp.schema import (
     UnarchiveSessionResponse,
 )
 from contextvars import ContextVar
-from acp.http.asgi import create_asgi_app, ACP_ENDPOINT_PATH
+from acp.http.asgi import create_asgi_app
 import uvicorn
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -95,30 +95,9 @@ from litellm.utils import register_model
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
-LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
-LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai")
-LLM = LLM_PROVIDER + "/" + LLM_NAME
-LLM_API_URL = os.environ.get("LLM_API_URL", "http://llm-192-168-1-220.nip.io/openai/v1")
-LLM_API_KEY = os.environ.get("LLM_API_KEY", "EMPTY")
-HOST = os.environ.get("HOST", "0.0.0.0")
-PORT = os.environ.get("PORT", "8123")
-MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:9197/agent/mcp")
-SEARCH_ENABLE = os.environ.get("SEARCH_ENABLE", "false").lower() == "true"
-SEARCH_MCP_SERVER_URL = os.environ.get("SEARCH_MCP_SERVER_URL", "http://mcp-searxng-192-168-1-242.nip.io/mcp")
-REDIS_ENABLE = os.environ.get("REDIS_ENABLE", "false").lower() == "true"
-REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
-REDIS_PORT = os.environ.get("REDIS_PORT", "6379")
-REDIS_DATABASE = os.environ.get("REDIS_DATABASE", "0")
-REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
-REDIS_CONNECTION_STRING = "redis://:" + REDIS_PASSWORD + "@" + REDIS_HOST + ":" + REDIS_PORT + "/" + REDIS_DATABASE
 AGENT_SKILLS_DIR = ".agents/skills"
 AGENT_MEMORY_FILE = "/AGENTS.md"
 PLAN_CONFIG = "plan"
-LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "20"))
-LLM_BACKOFF_FACTOR = float(os.environ.get("LLM_BACKOFF_FACTOR", "2"))
-LLM_INITIAL_DELAY = float(os.environ.get("LLM_INITIAL_DELAY", "1"))
-LLM_MAX_DELAY = float(os.environ.get("LLM_MAX_DELAY", "60"))
 
 SESSION_ID: ContextVar[str] = ContextVar("SESSION_ID", default=None)
 
@@ -850,10 +829,10 @@ ACTION_AGENT = "act"
 
 SERVERS: list[uvicorn.Server] = []
 AGENT_INFO: Implementation = Implementation(
-    name=os.environ.get("AGENT_NAME", "EPF-agent"),
-    title=os.environ.get("AGENT_TITLE", "EPF Agent"),
-    version=os.environ.get("AGENT_VERSION", "1.0.0")
-    )
+    name=AGENT_NAME,
+    title=AGENT_TITLE,
+    version=AGENT_VERSION
+)
 
 def get_agent_models() -> list[dict[str, str]]:
     agent_models: list[dict[str, str]] = []
@@ -898,11 +877,13 @@ async def read_skills(mcp: MCPAdapter) -> list[Skill]:
 class EPFBaseAgentServer(Agent):
     def __init__(
             self,
+            agent_info: Implementation,
             connection: AgentSideConnection,
             mcp: MCPAdapter,
             path: str,
             agents: List[EPFBaseAgent],
         ) -> None:
+        self._agent_info: Implementation = agent_info
         self._connection: AgentSideConnection = connection
         self._mcp: MCPAdapter = mcp
         self._path: str = path
@@ -985,7 +966,7 @@ class EPFBaseAgentServer(Agent):
     ) -> InitializeResponse:
         response = await self._acp_agent.initialize(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info, kwargs=kwargs)
         self._client = EPFAgentClient(protocol_version=protocol_version, client_capabilities=client_capabilities, client_info=client_info)
-        response.agent_info = AGENT_INFO
+        response.agent_info = self._agent_info
         return response
 
     async def new_session(
@@ -1140,7 +1121,7 @@ class EPFAgentServer(EPFBaseAgentServer):
         modes: SessionModeState,
         models: list[dict[str, str]]
     ):
-        super().__init__(connection=connection, mcp=mcp, path=path, agents=agents)
+        super().__init__(agent_info=AGENT_INFO, connection=connection, mcp=mcp, path=path, agents=agents)
         self._acp_agent: Agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
 
 class EPFBaseAgentFactory:
