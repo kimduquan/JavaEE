@@ -27,10 +27,31 @@ The framework adopts a modular, layered architecture:
 
 ## 🧩 Core Components
 
-### 👤 Agents
-- **EPFAgent**: The primary execution unit. It is configured with tools, skills, and a system prompt, and manages its own internal state and middleware.
-- **EPFSupervisorAgent**: Acts as the conductor, responsible for spawning and coordinating a list of specialized EPFBaseAgent instances.
-- **SubAgent / CompiledSubAgent**: Abstract representations of an agent's runnable logic within the LangGraph execution flow.
+### 👤 Agents: The Core Executive Units
+The EPF Framework utilizes a multi-tiered agent hierarchy to handle tasks ranging from simple execution to complex, multi-stage project management.
+
+#### 1. EPFAgent (The Executor / Work Unit)
+The **EPFAgent** serves as the fundamental execution unit of the entire framework. It is designed to be a highly capable, self-contained worker.
+
+*   **Role**: Its primary function is to receive a specific task or sub-task and execute it autonomously. It is responsible for planning steps, utilizing available tools and skills, and ensuring that the intermediate state is updated correctly.
+*   **Capabilities**: Every `EPFAgent` instance is configured with a detailed system prompt, a specific set of accessible tools, and a library of defined skills (either built-in or externally retrieved via the MCP).
+*   **State Management**: It maintains its own internal execution state, tracking its progress against assigned goals and managing any dependencies required to complete its assigned segments.
+
+#### 2. EPFSupervisorAgent (The Orchestrator / Conductor)
+The **EPFSupervisorAgent** is the strategic conductor of the EPF Framework. It operates at a higher level of abstraction, managing the entire workflow rather than executing low-level steps itself.
+
+*   **Role**: It acts as the primary dispatcher. When a large, complex task is assigned, the Supervisor Agent is responsible for breaking it down (task decomposition), defining the overall execution roadmap (EPFPlan), and coordinating the activation and sequencing of specialized sub-agents.
+*   **Functionality**: It maintains the high-level logic, delegating execution to the appropriate `EPFAgent` instances, monitoring their progress, and implementing the overall feedback and reflection loops. It ensures that the system adheres to defined rubrics throughout the process.
+
+#### 3. SubAgent / CompiledSubAgent (The Specialized Unit)
+This concept refers to custom, specialized agents that are defined outside of the core structural classes (EPFAgent/EPFSupervisorAgent). These are the domain-specific experts.
+
+*   **Instantiation & Definition**: A `SubAgent` is essentially a class or function that encapsulates expertise in a very narrow domain (e.g., a "Data Analysis Specialist Agent," a "Code Review Specialist Agent," or a "Market Research Specialist Agent"). These are custom implementations built using the EPFAgent architecture, allowing them to be tailored with unique prompts, tools, and skill sets.
+*   **Utilization within LangGraph**: When the EPFSupervisorAgent decides that a specific part of the task requires expertise—say, generating a complex visualization—it does not attempt the task itself. Instead, it directs the LangGraph state transition to invoke the SubAgent's logic.
+    *   The `SubAgent` is instantiated or retrieved within the LangGraph flow's state machine.
+    *   It is treated as a callable node in the graph.
+    *   Its inputs are provided by the Supervisor (context, task description), and its outputs (results, next steps) are fed back into the main graph state for the Supervisor to process.
+*   **Key Advantage**: This pattern allows the system to remain robust and scalable; you can add infinite new domain-specific agents without altering the core logic of the EPFSupervisorAgent.
 
 ### 🧠 Planning and Control
 The framework includes dedicated mechanisms for task management, which are accessible via internal tools (write_todos, write_rubric):
