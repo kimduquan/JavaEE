@@ -45,7 +45,7 @@ class EPFBaseAgentFactory:
                 agent_tools.append(tool)
         return agent_tools
 
-    def init_agent_modes(self, agents: List[EPFAgent]) -> List[SessionMode]:
+    def init_agent_modes(self, agents: List[EPFBaseAgent]) -> List[SessionMode]:
         modes: List[SessionMode] = []
         for agent in agents:
             modes.append(agent.get_mode())

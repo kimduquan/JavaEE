@@ -2,7 +2,7 @@ import json
 from typing import Any
 from urllib.parse import SplitResult, urlencode
 from deepagents.backends.state import StateBackend
-from deepagents.backends.protocol import DeleteResult, EditResult, FileDownloadResponse, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
+from deepagents.backends.protocol import DeleteResult, EditResult, ExecuteResponse, FileDownloadResponse, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, SandboxBackendProtocol, WriteResult
 from pydantic.type_adapter import TypeAdapter
 
 from model import FetchUrlResult, FileDownloadResult
@@ -254,3 +254,17 @@ class EPFAgentBackend(StateBackend):
                 return FetchUrlResult(error=ex)
         else:
             return FetchUrlResult()
+
+
+class EPFAgentSandboxBackend(EPFAgentBackend, SandboxBackendProtocol):
+
+    def __init__(self, context: EPFAgentSessionContext):
+        super().__init__(context=context)
+
+    async def aexecute(
+            self,
+            command: str,
+            *,
+            timeout: int | None = None,
+        ) -> ExecuteResponse:
+        pass
