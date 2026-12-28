@@ -5,7 +5,7 @@ from deepagents_acp.server import AgentSessionContext
 from deepagents_code.agent import create_cli_agent
 from fastmcp import Skill
 from langchain.chat_models import BaseChatModel
-from langchain.mcp import MCPAdapter
+from langchain.mcp.adapter import MCPAdapter
 from langchain.tools import BaseTool
 from langgraph.pregel import Pregel
 from langgraph.store.base import BaseStore

@@ -1,4 +1,5 @@
 import os
+from mcp_types import Implementation
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -24,3 +25,8 @@ LLM_MAX_DELAY = float(os.environ.get("LLM_MAX_DELAY", "60"))
 AGENT_NAME = os.environ.get("AGENT_NAME", "EPF-agent")
 AGENT_TITLE = os.environ.get("AGENT_TITLE", "EPF Agent")
 AGENT_VERSION = os.environ.get("AGENT_VERSION", "1.0.0")
+AGENT_INFO: Implementation = Implementation(
+    name=AGENT_NAME,
+    title=AGENT_TITLE,
+    version=AGENT_VERSION
+)

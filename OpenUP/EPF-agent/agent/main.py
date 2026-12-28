@@ -1,44 +1,37 @@
 from abc import abstractmethod
 import asyncio
 from typing import Any, Callable, List, Literal, Mapping, Sequence
-from dataclasses import dataclass
 from acp import Agent, Client
-from config import AGENT_NAME, AGENT_TITLE, AGENT_VERSION, DEBUG, HOST, LLM, LLM_API_KEY, LLM_API_URL, LLM_BACKOFF_FACTOR, LLM_INITIAL_DELAY, LLM_MAX_DELAY, LLM_MAX_RETRIES, LLM_NAME, MCP_SERVER_URL, PORT, REDIS_CONNECTION_STRING, REDIS_ENABLE, SEARCH_ENABLE, SEARCH_MCP_SERVER_URL
-from deepagents.backends import CompositeBackend, StateBackend
-from deepagents.middleware import RubricEvaluation, RubricState
-from fastmcp import Skill
-from langchain.agents.middleware.todo import PlanningState, WriteTodosInput
-from langchain_core.language_models import BaseChatModel
+from deepagents import create_deep_agent
+from langchain.mcp.adapter import MCPAdapter
+from backend import EPFAgentBackend
+from client import EPFAgentClient
+from config import AGENT_INFO, DEBUG, HOST, LLM, LLM_API_KEY, LLM_API_URL, LLM_BACKOFF_FACTOR, LLM_INITIAL_DELAY, LLM_MAX_DELAY, LLM_MAX_RETRIES, LLM_NAME, MCP_SERVER_URL, PORT, REDIS_CONNECTION_STRING, REDIS_ENABLE, SEARCH_ENABLE, SEARCH_MCP_SERVER_URL
+from deepagents.backends.composite import CompositeBackend
+from deepagents.middleware.rubric import RubricEvaluation, RubricState
+from fastmcp.skills.skill import Skill
+from langchain.agents.middleware.todo import WriteTodosInput
+from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_litellm.chat_models.litellm import ChatLiteLLM
-from langgraph.cache.redis import RedisCache
-from langgraph.graph.state import Command, CompiledStateGraph, dataclass
-from langgraph.prebuilt import ToolRuntime
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.prebuilt.tool_node import ToolRuntime
 from langgraph.pregel import Pregel
-from langgraph.store.base import BaseStore
-from langchain_core.tools import BaseTool
-from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
+from langchain_core.tools.base import BaseTool
+from langchain_core.messages import AnyMessage, SystemMessage
 from langchain.agents.middleware.types import (
     AgentMiddleware,
     AgentState
 )
-from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
-from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, ExecuteResponse, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, SandboxBackendProtocol, WriteResult
-from langchain.agents.middleware import ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware, TodoListMiddleware
+from deepagents.backends.protocol import BackendProtocol
+from langchain.agents.middleware import ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware
 from deepagents.middleware.filesystem import _ALL_FS_TOOL_NAMES, _FILE_MUTATION_TOOLS, FilesystemMiddleware, FilesystemPermission
-from deepagents import AsyncSubAgent, CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
+from deepagents.middleware import AsyncSubAgent, CompiledSubAgent, RubricMiddleware, SubAgent
 from deepagents_acp.server import AgentServerACP, AgentSessionContext
 from langgraph.checkpoint.redis import AsyncRedisSaver
 from langgraph.store.redis import AsyncRedisStore
 import litellm
 from mcp_types import GetPromptResult, Prompt
-from redisvl.redis.connection import RedisConnectionFactory
-from acp.schema import SessionMode, SessionModeState
-from langchain.mcp import MCPAdapter, as_langchain_tool
-from fastmcp.skills.models import MCPSkill
-from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.store.memory import InMemoryStore
-from langgraph.cache.memory import InMemoryCache
 from acp.agent.connection import AgentSideConnection
 from acp.schema import (
     AcpMcpServer,
@@ -68,6 +61,8 @@ from acp.schema import (
     ResourceContentBlock,
     ResumeSessionResponse,
     SessionOptionsResponse,
+    SessionMode,
+    SessionModeState,
     SessionStatusResponse,
     SetProviderResponse,
     SetSessionConfigOptionResponse,
@@ -78,409 +73,24 @@ from acp.schema import (
     TextContentBlock,
     UnarchiveSessionResponse,
 )
-from contextvars import ContextVar
 from acp.http.asgi import create_asgi_app
 import uvicorn
 from starlette.requests import Request
 from starlette.responses import JSONResponse
-from urllib.parse import SplitResult, urlencode
-import json
-from pydantic import BaseModel, TypeAdapter
 from langchain_core.tools import StructuredTool
 from langchain.agents.middleware.todo import Todo
 from langchain_core.runnables import RunnableConfig, RunnablePassthrough
 from langchain_quickjs import CodeInterpreterMiddleware
-from langgraph.checkpoint.base import BaseCheckpointSaver
 from litellm.utils import register_model
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-AGENT_SKILLS_DIR = ".agents/skills"
-AGENT_MEMORY_FILE = "/AGENTS.md"
-PLAN_CONFIG = "plan"
-
-SESSION_ID: ContextVar[str] = ContextVar("SESSION_ID", default=None)
-
-def get_session_id() -> str:
-    return SESSION_ID.get("")
-
-def set_session_id(session_id: str):
-    SESSION_ID.set(session_id)
-
-class EPFAgentSession:
-    cwd: str
-    session_id: str
-    mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None = None
-    additional_directories: list[str] | None = None
-    system_prompt: SystemPrompt | None = None
-    config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None = None
-
-    def __init__(self, cwd: str, session_id: str, mcp_servers: list[HttpMcpServer | SseMcpServer | AcpMcpServer | McpServerStdio] | None, additional_directories: list[str] | None, system_prompt: SystemPrompt | None, config_options: list[InitialSessionConfigOption1 | InitialSessionConfigOption2] | None):
-        self.cwd = cwd
-        self.session_id = session_id
-        self.mcp_servers = mcp_servers
-        self.additional_directories = additional_directories
-        self.config_options = config_options
-
-class EPFAgentClient:
-    protocol_version: int
-    client_capabilities: ClientCapabilities | None = None
-    client_info: Implementation | None = None
-
-    def __init__(self, protocol_version: int, client_capabilities: ClientCapabilities | None, client_info: Implementation | None):
-        self.protocol_version = protocol_version
-        self.client_capabilities = client_capabilities
-        self.client_info = client_info
-
-@dataclass
-class FileDownloadResult:
-    content: str | None = None
-    error: FileOperationError | str | None = None
-
-@dataclass
-class FetchUrlResult:
-    content: str | None = None
-    error: str | None = None
-
-class EPFAgentBackend(StateBackend):
-
-    def __init__(self, context: EPFAgentSessionContext):
-        super().__init__()
-        self._context = context
-        self._client = context.client
-        self._connection = context.connection
-
-    async def _call_fs_ext_read_method(self, session_id: str, method: str, path: str, params: dict[str, Any]) -> str :
-        cwd = self._context.session_context.cwd
-        query = urlencode(params)
-        if path.startswith("/"):
-            path = cwd + path
-        else:
-            path = cwd + "/" + path
-        url = SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
-        response = await self._connection.read_text_file(session_id=session_id, path=url)
-        return response.content
-
-    async def _call_fs_ext_write_method(self, session_id: str, method: str, path: str, params: dict[str, Any], data: str):
-        cwd = self._context.session_context.cwd
-        query = urlencode(params)
-        if path.startswith("/"):
-            path = cwd + path
-        else:
-            path = cwd + "/" + path
-        url= SplitResult(scheme=method, netloc=cwd, path=path, query=query, fragment="").geturl()
-        await self._connection.write_text_file(session_id=session_id, path=url, content=data)
-
-    async def _download_file(self, session_id: str, path: str) -> FileDownloadResponse:
-        try:
-            result = await self._call_fs_ext_read_method(
-                session_id=session_id,
-                method="download",
-                path=path,
-                params={}
-            )
-            downloadResult = TypeAdapter(FileDownloadResult).validate_json(result)
-            content: bytes | None = None
-            if downloadResult.content is not None:
-                content = downloadResult.content.encode(errors="ignore")
-            return FileDownloadResponse(path=path, content=content, error=downloadResult.error)
-        except Exception as ex:
-            return FileDownloadResponse(path=path, error=ex)
-
-    async def _upload_file(self, session_id: str, file: tuple[str, bytes]) -> FileUploadResponse:
-        try:
-            path, content = file
-            await self._call_fs_ext_write_method(
-                session_id=session_id,
-                method="upload",
-                path=path,
-                params={},
-                data=content.decode(errors="ignore"))
-            return FileUploadResponse(path=path)
-        except Exception as ex:
-            return FileUploadResponse(path=path, error=ex)
-
-    async def als(self, path: str) -> LsResult:
-        if self._client.client_capabilities.fs.read_text_file is True:
-            session_id = get_session_id()
-            try:
-                result = await self._call_fs_ext_read_method(
-                    session_id=session_id,
-                    method="ls",
-                    path=path,
-                    params={}
-                )
-                return TypeAdapter(LsResult).validate_json(result)
-            except Exception as ex:
-                return LsResult(error=ex)
-        else:
-            return await super().als(path=path)
-
-    async def aread(
-            self,
-            file_path: str,
-            offset: int = 0,
-            limit: int = 2000,
-        ) -> ReadResult:
-        if self._client.client_capabilities.fs.read_text_file is True:
-            session_id = get_session_id()
-            try:
-                result = await self._call_fs_ext_read_method(
-                    session_id=session_id,
-                    method="read",
-                    path=file_path,
-                    params={"offset": offset, "limit": limit}
-                    )
-                return TypeAdapter(ReadResult).validate_json(result)
-            except Exception as ex:
-                return ReadResult(error=ex)
-        else:
-            return await super().aread(file_path=file_path, offset=offset, limit=limit)
-
-    async def agrep(
-            self,
-            pattern: str,
-            path: str | None = None,
-            glob: str | None = None,
-            *,
-            max_count: int | None = None,
-            ignore_case: bool = False,
-        ) -> GrepResult:
-        if self._client.client_capabilities.fs.read_text_file is True:
-            session_id = get_session_id()
-            try:
-                params: dict[str, Any] = {"pattern": pattern}
-                if path is not None:
-                    params["path"] = path
-                if glob is not None:
-                    params["glob"] = glob
-                if max_count is not None:
-                    params["max_count"] = max_count
-                params["ignore_case"] = ignore_case
-                result = await self._call_fs_ext_read_method(
-                    session_id=session_id,
-                    method="grep",
-                    path="/",
-                    params=params
-                    )
-                return TypeAdapter(GrepResult).validate_json(result)
-            except Exception as ex:
-                return GrepResult(error=ex)
-        else:
-            return await super().agrep(pattern=pattern, path=path, glob=glob, max_count=max_count)
-
-    async def aglob(self, pattern: str, path: str | None = None) -> GlobResult:
-        if self._client.client_capabilities.fs.read_text_file is True:
-            session_id = get_session_id()
-            try:
-                params: dict[str, Any] = {"pattern": pattern}
-                if path is not None:
-                    params["path"] = path
-                result = await self._call_fs_ext_read_method(
-                    session_id=session_id,
-                    method="glob",
-                    path="/",
-                    params={"pattern": pattern}
-                )
-                return TypeAdapter(GlobResult).validate_json(result)
-            except Exception as ex:
-                return GlobResult(error=ex)
-        else:
-            return await super().aglob(pattern=pattern, path=path)
-
-    async def awrite(
-            self,
-            file_path: str,
-            content: str,
-        ) -> WriteResult:
-        if self._client.client_capabilities.fs.write_text_file is True:
-            session_id = get_session_id()
-            try:
-                await self._call_fs_ext_write_method(
-                    session_id=session_id,
-                    method="write",
-                    path=file_path,
-                    params={},
-                    data=content
-                    )
-                return WriteResult(path=file_path)
-            except Exception as ex:
-                return WriteResult(error=ex)
-        else:
-            return await super().awrite(file_path=file_path, content=content)
-
-    async def aedit(
-            self,
-            file_path: str,
-            old_string: str,
-            new_string: str,
-            replace_all: bool = False,  # noqa: FBT001, FBT002
-        ) -> EditResult:
-        if self._client.client_capabilities.fs.write_text_file is True:
-            session_id = get_session_id()
-            try:
-                await self._call_fs_ext_write_method(
-                    session_id=session_id,
-                    method="edit",
-                    path=file_path,
-                    params={"replace_all": replace_all},
-                    data=json.dumps({"old_string": old_string, "new_string": new_string})
-                )
-                return EditResult(path=file_path)
-            except Exception as ex:
-                return EditResult(error=ex)
-        else:
-            return await super().aedit(file_path=file_path, old_string=old_string, new_string=new_string, replace_all=replace_all)
-
-    async def adelete(self, file_path: str) -> DeleteResult:
-        if self._client.client_capabilities.fs.write_text_file is True:
-            session_id = get_session_id()
-            try:
-                await self._call_fs_ext_write_method(
-                    session_id=session_id,
-                    method="delete",
-                    path=file_path,
-                    params={},
-                    data=""
-                )
-                return DeleteResult(path=file_path)
-            except Exception as ex:
-                return DeleteResult(error=ex)
-        else:
-            return await super().adelete(file_path=file_path)
-
-    async def adownload_files(self, paths: list[str]) -> list[FileDownloadResponse]:
-        if self._client.client_capabilities.fs.read_text_file is True:
-            session_id = get_session_id()
-            responses: list[FileDownloadResponse] = []
-            for path in paths:
-                response = await self._download_file(session_id=session_id, path=path)
-                responses.append(response)
-            return responses
-        else:
-            return await super().adownload_files(paths=paths)
-
-    async def aupload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
-        if self._client.client_capabilities.fs.write_text_file is True:
-            session_id = get_session_id()
-            responses: list[FileUploadResponse] = []
-            for file in files:
-                response = await self._upload_file(session_id=session_id, file=file)
-                responses.append(response)
-            return responses
-        else:
-            return await super().aupload_files(files=files)
-
-    async def afetch_url(self, url: str) -> FetchUrlResult:
-        """Fetch content of a url. Return markdown text"""
-        if self._client.client_capabilities.fs.read_text_file is True:
-            session_id = get_session_id()
-            try:
-                result = await self._call_fs_ext_read_method(
-                    session_id=session_id,
-                    method="fetch",
-                    path="",
-                    params={"url": url}
-                    )
-                return TypeAdapter(FetchUrlResult).validate_json(result)
-            except Exception as ex:
-                return FetchUrlResult(error=ex)
-        else:
-            return FetchUrlResult()
-
-class EPFModel:
-    def __init__(self, name: str, value: str, model: BaseChatModel, description: str | None = None):
-        self.name: str = name
-        self.value: str = value
-        self.description: str | None = description
-        self.model: BaseChatModel = model
-
-    def as_dict(self) -> dict[str, str]:
-        data: dict[str, str] = {}
-        data["name"] = self.name
-        data["value"] = self.value
-        data["description"] = self.description
-        return data
-
-class EPFAgentState(DeepAgentState):
-    """"""
-
-class EPFAgentContext:
-    """"""
-
-@dataclass
-class EPFAgentResponse:
-    """"""
-
-class EPFPlan(BaseModel):
-    todos: list[Todo] | None = None
-    rubric: str | None = None
-
-class EPFAgentSessionContext:
-    def __init__(self, connection: AgentSideConnection, session_context: AgentSessionContext, session: EPFAgentSession, client: EPFAgentClient):
-        self.connection: AgentSideConnection = connection
-        self.session_context: AgentSessionContext = session_context
-        self.session: EPFAgentSession = session
-        self.client: EPFAgentClient = client
-
-class WriteRubricInput(BaseModel):
-    """Input schema for the `write_rubric` tool."""
-
-    rubric: str
-
-class EPFTodoListMiddleware(TodoListMiddleware):
-    def __init__(self):
-        super().__init__()
-        self.tools = [
-            StructuredTool.from_function(
-                name="write_todos",
-                description=self.tool_description,
-                func=self.write_todos,
-                coroutine=self.awrite_todos,
-                args_schema=WriteTodosInput,
-                infer_schema=False,
-                )
-        ]
-
-    async def awrite_todos(self, runtime: ToolRuntime[Any, PlanningState[Any]], todos: list[Todo]) -> Command[Any]:
-        return self.write_todos(runtime=runtime, todos=todos)
-
-    def write_todos(self, runtime: ToolRuntime[Any, PlanningState[Any]], todos: list[Todo]) -> Command[Any]:
-        plan: EPFPlan | None = runtime.config["configurable"].get(PLAN_CONFIG)
-        if plan is None:
-            plan = EPFPlan()
-        plan.todos = []
-        for todo in todos:
-            plan.todos.append(todo)
-        runtime.config["configurable"][PLAN_CONFIG] = plan
-        return Command(
-            update={
-                "todos": todos,
-                "messages": [
-                    ToolMessage(f"Updated todo list to {todos}", tool_call_id=runtime.tool_call_id)
-                ],
-            }
-        )
-
-class EPFAgentProvider:
-
-    def __init__(self, checkpointer: BaseCheckpointSaver, store: BaseStore, cache: BaseCache, search_tools: list[BaseTool]):
-        self._checkpointer: BaseCheckpointSaver = checkpointer
-        self._store: BaseStore = store
-        self._cache: BaseCache = cache
-        self._search_tools: list[BaseTool] = search_tools
-
-    def get_checkpointer(self) -> BaseCheckpointSaver:
-        return self._checkpointer
-
-    def get_store(self) -> BaseStore:
-        return self._store
-
-    def get_cache(self) -> BaseCache:
-        return self._cache
-
-    def get_search_tools(self) -> list[BaseTool]:
-        return self._search_tools
+from constant import ACTION_AGENT, AGENT, AGENT_MEMORY_FILE, AGENT_SKILLS_DIR, AGENT_TYPE, CHECK_AGENT, DO_AGENT, PLAN_AGENT, PLAN_CONFIG, SUPERVISOR_AGENT
+from util import list_tools, read_skills
+from middleware import EPFTodoListMiddleware
+from model import EPFAgentContext, EPFAgentResponse, EPFAgentState, EPFModel, EPFPlan, WriteRubricInput
+from provider import EPFAgentProvider, create_agent_provider, create_local_agent_provider
+from session import EPFAgentSession, EPFAgentSessionContext, set_session_id
 
 def get_rubic(input: dict[str, Any], config: RunnableConfig) -> Any | None:
     plan: EPFPlan | None = config["configurable"].get(PLAN_CONFIG)
@@ -818,61 +428,13 @@ MODELS: list[EPFModel] = [
     EPFModel(name=LLM_NAME, value=LLM, description=LLM_NAME, model=ChatLiteLLM(model=LLM, api_base=LLM_API_URL, api_key=LLM_API_KEY))
 ]
 
-SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
-AGENT_TYPE = "type"
-SUPERVISOR_AGENT = "supervisor"
-AGENT = "agent"
-PLAN_AGENT = "plan"
-DO_AGENT = "do"
-CHECK_AGENT = "check"
-ACTION_AGENT = "act"
-
 SERVERS: list[uvicorn.Server] = []
-AGENT_INFO: Implementation = Implementation(
-    name=AGENT_NAME,
-    title=AGENT_TITLE,
-    version=AGENT_VERSION
-)
 
 def get_agent_models() -> list[dict[str, str]]:
     agent_models: list[dict[str, str]] = []
     for model in MODELS:
         agent_models.append(model.as_dict())
     return agent_models
-
-async def create_agent_provider(redis_saver: AsyncRedisSaver, redis_store: AsyncRedisStore, connection_string: str, search_mcp: MCPAdapter) -> EPFAgentProvider:
-    await redis_saver.setup()
-    await redis_store.setup()
-    search_tools: list[BaseTool] = await list_tools(mcp=search_mcp)
-    redis = RedisConnectionFactory.get_async_redis_connection(connection_string)
-    redis_cache = RedisCache(redis=redis)
-    return EPFAgentProvider(checkpointer=redis_saver, store=redis_store, cache=redis_cache, search_tools=search_tools)
-
-def create_local_agent_provider() -> EPFAgentProvider:
-    return EPFAgentProvider(checkpointer=InMemorySaver(), store=InMemoryStore(), cache=InMemoryCache(), search_tools=[])
-
-async def list_tools(mcp: MCPAdapter) -> list[BaseTool]:
-    tools = await mcp.client.list_tools()
-    langchain_tools: list[BaseTool] = []
-    for tool in tools:
-        langchain_tool: BaseTool = await as_langchain_tool(tool=tool, client=mcp.client)
-        langchain_tools.append(langchain_tool)
-    return langchain_tools
-
-def has_extension(mcp: MCPAdapter, extension: str) -> bool:
-    extensions = mcp.client.server_capabilities.extensions
-    if extensions and extension in extensions:
-        return True
-    return False
-
-async def read_skills(mcp: MCPAdapter) -> list[Skill]:
-    skills: list[Skill] = []
-    if has_extension(mcp=mcp, extension=SKILLS_EXTENSION):
-        mcp_skills: list[MCPSkill] = await mcp.client.list_skills()
-        for mcp_skill in mcp_skills:
-            skill: Skill = mcp.client.read_skill(mcp_skill.uri)
-            skills.append(skill)
-    return skills
 
 class EPFBaseAgentServer(Agent):
     def __init__(
