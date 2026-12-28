@@ -156,10 +156,11 @@ async function readDirectory(path: string): Promise<FileTreeNode[]> {
                 if(directoryEntries && directoryPath){
                     const entries: FileTreeNode[] = [];
                     for(const entry of directoryEntries){
+                        const entryPath: string[] = [workspace.name];
                         entries.push({
                             name: entry.name,
                             kind: entry.handle.kind,
-                            path: directoryPath.concat(entry.name).join("/")
+                            path: entryPath.concat(directoryPath).concat(entry.name).join("/")
                         });
                     }
                     console.log("read directory entries:", path, entries.length);
@@ -511,7 +512,7 @@ export async function* globFs(
     pattern: string,
     options: GlobOptions = {}
     ): AsyncGenerator<DirectoryEntry> {
-    const { ignore = ['**/node_modules/**', '**/.git/**'], filesOnly = true } = options;
+    const { ignore = ['**/node_modules/**', '**/.git/**', '**/.venv/**'], filesOnly = true } = options;
     const isMatch = picomatch(pattern, { dot: true });
     const isIgnored = picomatch(ignore, { dot: true });
 
