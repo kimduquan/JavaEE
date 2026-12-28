@@ -91,6 +91,7 @@ from langchain.agents.middleware.todo import Todo
 from langchain_core.runnables import RunnableConfig, RunnablePassthrough
 from langchain_quickjs import CodeInterpreterMiddleware
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from litellm.utils import register_model
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
@@ -1283,6 +1284,19 @@ async def serve_agent_server(agent_factory: EPFAgentFactory):
 async def main() -> None:
     if DEBUG:
         litellm.turn_on_debug()
+    register_model(model_cost={
+        LLM: {
+            "max_tokens": 131072,
+            "max_input_tokens": 131072,
+            "max_output_tokens": 131072,
+            "input_cost_per_token": 0.0,
+            "output_cost_per_token": 0.0,
+            "litellm_provider": "openai",
+            "mode": "chat",
+            "supports_function_calling": True,
+            "supports_tool_choice": True}
+            }
+        )
     async with MCPAdapter(MCP_SERVER_URL) as mcp:
         if REDIS_ENABLE:
             async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
