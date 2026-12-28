@@ -1,5 +1,5 @@
 import os
-from mcp_types import Implementation
+from acp.schema import Implementation
 
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 LLM_NAME = os.environ.get("LLM_NAME", "gemma4-e4b-it-qat")
