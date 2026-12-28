@@ -1,3 +1,4 @@
+from abc import abstractmethod
 import asyncio
 import os
 from typing import Any, Callable, List, Literal, Mapping, Sequence
@@ -12,6 +13,7 @@ from langchain_litellm.chat_models.litellm import ChatLiteLLM
 from langgraph.cache.redis import RedisCache
 from langgraph.graph.state import Checkpointer, Command, CompiledStateGraph, dataclass
 from langgraph.prebuilt import ToolRuntime
+from langgraph.pregel import Pregel
 from langgraph.store.base import BaseStore
 from langchain_core.tools import BaseTool
 from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
@@ -21,7 +23,7 @@ from langchain.agents.middleware.types import (
 )
 from langgraph.cache.base import BaseCache
 from langchain.agents.structured_output import AutoStrategy, ResponseFormat
-from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, WriteResult
+from deepagents.backends.protocol import BackendProtocol, DeleteResult, EditResult, ExecuteResponse, FileDownloadResponse, FileOperationError, FileUploadResponse, GlobResult, GrepResult, LsResult, ReadResult, SandboxBackendProtocol, WriteResult
 from langchain.agents.middleware import ContextEditingMiddleware, InterruptOnConfig, ModelRetryMiddleware, PIIMiddleware, TodoListMiddleware
 from deepagents.middleware.filesystem import _ALL_FS_TOOL_NAMES, _FILE_MUTATION_TOOLS, FilesystemMiddleware, FilesystemPermission
 from deepagents import AsyncSubAgent, CompiledSubAgent, DeepAgentState, RubricMiddleware, SubAgent, create_deep_agent
@@ -481,7 +483,7 @@ class EPFTodoListMiddleware(TodoListMiddleware):
 class EPFAgentProvider:
 
     def __init__(self, checkpointer: BaseCheckpointSaver, store: BaseStore, cache: BaseCache, search_tools: list[BaseTool]):
-        self._checkpointer: BaseCheckpointSaver = BaseCheckpointSaver
+        self._checkpointer: BaseCheckpointSaver = checkpointer
         self._store: BaseStore = store
         self._cache: BaseCache = cache
         self._search_tools: list[BaseTool] = search_tools
@@ -512,13 +514,53 @@ def get_todos(input: dict[str, Any], config: RunnableConfig) -> Any | None:
 
 SubAgentType = Literal["SubAgent"] | Literal["CompiledSubAgent"]
 
-class EPFAgent:
-    def __init__(self, sub_agent_type: SubAgentType, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+class EPFBaseAgent:
+    def __init__(self, sub_agent_type: SubAgentType, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], provider: EPFAgentProvider):
         self._name: str = prompt.title
         self._sub_agent_type: SubAgentType = sub_agent_type
         self._prompt: Prompt = prompt
         self._mode: SessionMode = SessionMode(id=prompt.name, name=prompt.title, description=prompt.description)
         self._system_prompt: SystemMessage = SystemMessage(content=prompt_result.messages[-1].content.text)
+        self._tools: List[BaseTool] = []
+        for tool in tools:
+            self._tools.append(tool)
+        self._provider: EPFAgentProvider = provider
+
+    def get_model(self, model: str) -> BaseChatModel:
+        for agent_model in MODELS:
+            if agent_model.value == model:
+                return agent_model.model
+
+    def get_system_prompt(self) -> SystemMessage:
+        return self._system_prompt
+
+    def get_prompt(self) -> Prompt:
+            return self._prompt
+
+    def get_mode(self) -> SessionMode:
+        return self._mode
+
+    def get_provider(self) -> EPFAgentProvider:
+        return self._provider
+
+    def get_tools(self) -> list[BaseTool]:
+        return self._tools
+
+    def create_sub_agents(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None:
+        return None
+
+    def create_session(self, context: EPFAgentSessionContext) -> CompiledStateGraph:
+        return None
+
+    def create_sub_agent_session(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> SubAgent | CompiledSubAgent | AsyncSubAgent:
+        return None
+
+    def create_code_session(self, context: EPFAgentSessionContext) -> Pregel[Any, Any, Any, Any]:
+        return None
+
+class EPFAgent(EPFBaseAgent):
+    def __init__(self, sub_agent_type: SubAgentType, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+        super().__init__(sub_agent_type=sub_agent_type, prompt=prompt, prompt_result=prompt_result, tools=tools, provider=provider)
         self._middleware: list[AgentMiddleware[AgentState[Any], None, Any]] = [
             ModelRetryMiddleware(max_retries=LLM_MAX_RETRIES, backoff_factor=LLM_BACKOFF_FACTOR, initial_delay=LLM_INITIAL_DELAY, max_delay=LLM_MAX_DELAY),
             PIIMiddleware(pii_type="credit_card"),
@@ -527,15 +569,11 @@ class EPFAgent:
         self._interrupt_on: dict[str, bool | InterruptOnConfig] = {}
         self._memory: list[str] = [AGENT_MEMORY_FILE, "/" + self._name.upper() + ".md"]
         self._permissions: list[FilesystemPermission] = [FilesystemPermission(operations=["write"],paths=["/.agents/**"],mode="deny")]
-        self._tools: List[BaseTool] = []
-        for tool in tools:
-            self._tools.append(tool)
         self._mcp_skills: List[Skill] = []
         for skill in skills:
             self._mcp_skills.append(skill)
         self._skills: List[str] = None
         self._skills_dirs: list[str] = [AGENT_SKILLS_DIR, ".agents/" + self._name.lower() + "/skills"]
-        self._provider: EPFAgentProvider = provider
         self._fs_read_tools: list[str] = []
         for fs_tool in _ALL_FS_TOOL_NAMES:
             if fs_tool not in _FILE_MUTATION_TOOLS:
@@ -562,17 +600,6 @@ class EPFAgent:
             args_schema=WriteRubricInput,
             infer_schema=False,
         )
-
-    def get_model(self, model: str) -> BaseChatModel:
-        for agent_model in MODELS:
-            if agent_model.value == model:
-                return agent_model.model
-
-    def create_sub_agents(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None:
-        return None
-
-    def get_system_prompt(self) -> SystemMessage:
-        return self._system_prompt
 
     def get_tools(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[BaseTool]:
         tools: list[BaseTool] = []
@@ -621,15 +648,6 @@ class EPFAgent:
     def get_response_format(self) -> ResponseFormat[EPFAgentResponse]:
         return AutoStrategy(schema=EPFAgentResponse)
 
-    def get_prompt(self) -> Prompt:
-        return self._prompt
-
-    def get_mode(self) -> SessionMode:
-        return self._mode
-
-    def get_provider(self) -> EPFAgentProvider:
-        return self._provider
-
     def get_backend(self, context: EPFAgentSessionContext, default: EPFAgentBackend) -> EPFAgentBackend:
         return CompositeBackend(default=default, routes={})
 
@@ -675,7 +693,7 @@ class EPFAgent:
             prompt = self.get_prompt()
             skills = self.read_skills(session_context=context.session_context)
             middleware = self.get_middleware(context=context, backend=backend)
-            model = self.get_model(context.session_context.model)
+            model = self.get_model(model=context.session_context.model)
             tools = self.get_tools(context=context, backend=backend)
             return SubAgent(
                 name=prompt.name,
@@ -799,11 +817,11 @@ class EPFActionAgent(EPFAgent):
         super().__init__("SubAgent", prompt, prompt_result, tools, skills, provider)
 
 class EPFSupervisorAgent(EPFAgent):
-    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFBaseAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
         super().__init__("CompiledSubAgent", prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
         self._memory: list[str] = [AGENT_MEMORY_FILE]
         self._skills_dirs: list[str] = [AGENT_SKILLS_DIR]
-        self._agents: List[EPFAgent] = []
+        self._agents: List[EPFBaseAgent] = []
         for agent in agents:
             self._agents.append(agent)
 
@@ -877,14 +895,23 @@ async def read_skills(mcp: MCPAdapter) -> list[Skill]:
 class EPFBaseAgentServer(Agent):
     def __init__(
             self,
-            connection: AgentSideConnection
+            connection: AgentSideConnection,
+            mcp: MCPAdapter,
+            path: str,
+            agents: List[EPFBaseAgent],
         ) -> None:
         self._connection: AgentSideConnection = connection
-        self._acp_agent = None
+        self._mcp: MCPAdapter = mcp
+        self._path: str = path
+        if not self._path.endswith("/"):
+            self._path = self._path + "/"
+        self._agents: List[EPFBaseAgent] = []
+        for agent in agents:
+            self._agents.append(agent)
+        self._acp_agent: Agent = None
         self._client: EPFAgentClient = None
         self._sessions: dict[str, EPFAgentSession] = {}
         self._new_session: EPFAgentSession = None
-
 
     async def delete_session(self, session_id: str, **kwargs: Any) -> DeleteSessionResponse:
         set_session_id(session_id=session_id)
@@ -1070,37 +1097,6 @@ class EPFBaseAgentServer(Agent):
     def on_connect(self, conn: Client) -> None:
         self._acp_agent.on_connect(conn=conn)
 
-class EPFAgentServer(EPFBaseAgentServer):
-    def __init__(
-        self,
-        connection: AgentSideConnection,
-        mcp: MCPAdapter,
-        path: str,
-        agents: List[EPFAgent],
-        modes: SessionModeState,
-        models: list[dict[str, str]]
-    ):
-        super().__init__(connection=connection)
-        self._acp_agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
-        self._mcp: MCPAdapter = mcp
-        self._path: str = path
-        if not self._path.endswith("/"):
-            self._path = self._path + "/"
-        self._agents: List[EPFAgent] = []
-        for agent in agents:
-            self._agents.append(agent)
-
-    def _get_agent(self, session_context: AgentSessionContext) -> EPFAgent:
-        for agent in self._agents:
-            if agent.get_mode().id == session_context.mode:
-                return agent
-        raise ValueError(f"Agent mode {session_context.mode} not found.")
-
-    def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
-        agent = self._get_agent(session_context=session_context)
-        context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
-        return agent.create_session(context=context)
-
     async def list_skills(self, params: dict[str, Any]) -> dict[str, Any]:
         skills = await read_skills(self._mcp)
         return {
@@ -1115,7 +1111,36 @@ class EPFAgentServer(EPFBaseAgentServer):
                 ]
             }
 
-class EPFAgentFactory:
+    def _get_agent(self, session_context: AgentSessionContext) -> EPFBaseAgent:
+        for agent in self._agents:
+            if agent.get_mode().id == session_context.mode:
+                return agent
+        raise ValueError(f"Agent mode {session_context.mode} not found.")
+
+    def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
+        agent = self._get_agent(session_context=session_context)
+        context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
+        return agent.create_session(context=context)
+
+    def create_code_agent_session(self, session_context: AgentSessionContext) -> Pregel[Any, Any, Any, Any]:
+        agent = self._get_agent(session_context=session_context)
+        context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
+        return agent.create_code_session(context=context)
+
+class EPFAgentServer(EPFBaseAgentServer):
+    def __init__(
+        self,
+        connection: AgentSideConnection,
+        mcp: MCPAdapter,
+        path: str,
+        agents: List[EPFBaseAgent],
+        modes: SessionModeState,
+        models: list[dict[str, str]]
+    ):
+        super().__init__(connection=connection, mcp=mcp, path=path, agents=agents)
+        self._acp_agent: Agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
+
+class EPFBaseAgentFactory:
     def __init__(self,
         mcp: MCPAdapter,
         provider: EPFAgentProvider,
@@ -1130,7 +1155,7 @@ class EPFAgentFactory:
         self._prompts: list[Prompt] = prompts
         self._prompt_results: dict[str, GetPromptResult] = prompt_results
 
-    def _get_agent_tools(self, agent_name: str) -> list[BaseTool]:
+    def get_agent_tools(self, agent_name: str) -> list[BaseTool]:
         agent_tools: list[BaseTool] = []
         for tool in self._tools:
             agent = tool.metadata.get(AGENT, "")
@@ -1138,33 +1163,23 @@ class EPFAgentFactory:
                 agent_tools.append(tool)
         return agent_tools
 
-    def _init_agent_modes(self, agents: List[EPFAgent]) -> List[SessionMode]:
+    def init_agent_modes(self, agents: List[EPFAgent]) -> List[SessionMode]:
         modes: List[SessionMode] = []
         for agent in agents:
             modes.append(agent.get_mode())
         return modes
 
-    def _create_agent(self, prompt: Prompt, prompt_result: GetPromptResult) -> EPFAgent:
-        agent_name = prompt.name
-        agent_tools = self._get_agent_tools(agent_name=agent_name)
-        check_agent: EPFCheckAgent = None
-        if agent_name == PLAN_AGENT:
-            return EPFPlanAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
-        elif agent_name == DO_AGENT:
-            if check_agent is None:
-                check_agent = EPFCheckAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
-            return EPFDoAgent(check_agent=check_agent, prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
-        elif agent_name == CHECK_AGENT:
-            if check_agent is None:
-                check_agent = EPFCheckAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
-            return check_agent
-        elif agent_name == ACTION_AGENT:
-            return EPFActionAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
-        return EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+    @abstractmethod
+    def create_agent(self, prompt: Prompt, prompt_result: GetPromptResult) -> EPFBaseAgent:
+        pass
 
-    def _create_supervisor_agent(self, supervisor_prompt: Prompt, agents: List[EPFAgent]) -> EPFSupervisorAgent:
+    @abstractmethod
+    def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], modes: SessionModeState, models: list[dict[str, str]]):
+        pass
+
+    def create_supervisor_agent(self, supervisor_prompt: Prompt, agents: List[EPFBaseAgent]) -> EPFSupervisorAgent:
         agent_name = supervisor_prompt.name
-        agent_tools = self._get_agent_tools(agent_name=agent_name)
+        agent_tools = self.get_agent_tools(agent_name=agent_name)
         supervisor_prompt_result = self._prompt_results.get(supervisor_prompt.name)
         supervisor_agent = EPFSupervisorAgent(
             prompt=supervisor_prompt,
@@ -1175,14 +1190,14 @@ class EPFAgentFactory:
             provider=self._provider)
         return supervisor_agent
 
-    def _create_agents(self, supervisor_prompt: Prompt, agent_prompts: list[Prompt]) -> List[EPFAgent]:
-        sub_agents: List[EPFAgent] = []
+    def create_agents(self, supervisor_prompt: Prompt, agent_prompts: list[Prompt]) -> List[EPFBaseAgent]:
+        sub_agents: List[EPFBaseAgent] = []
         for agent_prompt in agent_prompts:
             agent_prompt_result = self._prompt_results.get(agent_prompt.name)
-            agent = self._create_agent(prompt=agent_prompt, prompt_result=agent_prompt_result)
+            agent = self.create_agent(prompt=agent_prompt, prompt_result=agent_prompt_result)
             sub_agents.append(agent)
-        supervisor_agent = self._create_supervisor_agent(supervisor_prompt=supervisor_prompt, agents=sub_agents)
-        agents: List[EPFAgent] = [
+        supervisor_agent = self.create_supervisor_agent(supervisor_prompt=supervisor_prompt, agents=sub_agents)
+        agents: List[EPFBaseAgent] = [
             supervisor_agent
         ]
         for sub_agent in sub_agents:
@@ -1200,12 +1215,43 @@ class EPFAgentFactory:
             supervisor = prompt.meta.get(SUPERVISOR_AGENT, "")
             if(supervisor == supervisor_prompt.name):
                 agent_prompts.append(prompt)
-        agents = self._create_agents(supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts)
+        agents = self.create_agents(supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts)
         default_agent_mode = agents[0].get_mode()
-        agent_modes = self._init_agent_modes(agents=agents)
+        agent_modes = self.init_agent_modes(agents=agents)
         models = get_agent_models()
         modes = SessionModeState(current_mode_id=default_agent_mode.id, available_modes=agent_modes)
-        return EPFAgentServer(connection=connection, mcp=self._mcp, path="", agents=agents, modes=modes, models=models)
+        return self.create_agent_server(connection=connection, mcp=self._mcp, path="", agents=agents, modes=modes, models=models)
+
+class EPFAgentFactory(EPFBaseAgentFactory):
+    def __init__(self,
+        mcp: MCPAdapter,
+        provider: EPFAgentProvider,
+        tools: list[BaseTool],
+        skills: list[Skill],
+        prompts: list[Prompt],
+        prompt_results: dict[str, GetPromptResult]):
+        super().__init__(mcp=mcp, provider=provider, tools=tools, skills=skills, prompts=prompts, prompt_results=prompt_results)
+
+    def create_agent(self, prompt: Prompt, prompt_result: GetPromptResult) -> EPFBaseAgent:
+        agent_name = prompt.name
+        agent_tools = self.get_agent_tools(agent_name=agent_name)
+        check_agent: EPFCheckAgent = None
+        if agent_name == PLAN_AGENT:
+            return EPFPlanAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+        elif agent_name == DO_AGENT:
+            if check_agent is None:
+                check_agent = EPFCheckAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+            return EPFDoAgent(check_agent=check_agent, prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+        elif agent_name == CHECK_AGENT:
+            if check_agent is None:
+                check_agent = EPFCheckAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+            return check_agent
+        elif agent_name == ACTION_AGENT:
+            return EPFActionAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+        return EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
+
+    def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], modes: SessionModeState, models: list[dict[str, str]]):
+        return EPFAgentServer(connection=connection, mcp=mcp, path=path, agents=agents, modes=modes, models=models)
 
 async def create_agent_factory(mcp: MCPAdapter, provider: EPFAgentProvider) -> EPFAgentFactory:
     tools: list[BaseTool] = await list_tools(mcp=mcp)
