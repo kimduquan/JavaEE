@@ -1,54 +1,45 @@
-# Agent Memory & Project Overview (AGENTS.md)
+# AGENTS Project Documentation
 
-This file maintains the comprehensive documentation and learned context for the EPF Agent system.
+## 🚀 Overview
 
-## 🚀 Roadmap Status
-We have successfully completed **Phase 1: Foundation & Assessment**. The core agent communication protocol (ACP) was established, and foundational tools were integrated. We are now actively executing **Phase 2: Infrastructure Enhancement** to scale the system.
+The **EPF Agent Framework** is an advanced, highly modular, and extensible AI Agent system designed for complex, multi-step autonomous task execution. It leverages state-of-the-art AI orchestration tools to create agents capable of planning, executing, evaluating, and self-reflectng on tasks.
 
-Key improvements in this phase include: improving task persistence and optimizing agent routing.
-## 📋 Agent To-Do List
-| Task | Description | Phase | Priority | Status | Due | Assigned To |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **2.1.a** | Research & benchmark Vector DB solutions (e.g., Chroma, Pinecone) for best fit. | Phase 2 (Memory) | High | **Completed** | 2024-07-24 | Self |
-| **2.1.b** | Implement initial Vector DB integration and context retrieval pipeline. | Phase 2 (Memory) | High | **In Progress** | - | Self |
-| **2.2.a** | Define formal JSON message schema for all inter-agent communication. | Phase 2 (Communication) | High | **In Progress** | - | Self |
-| **2.2.b** | Implement Supervisor-to-Worker message routing based on the new schema. | Phase 2 (Communication) | High | Pending | - | Self |
-| **2.3.a** | Investigate and implement an Asynchronous Message Broker (e.g., Redis/Celery) for task queueing. | Phase 2 (Infrastructure) | Medium | Pending | - | Self |
-| **3.1.a** | Develop the dynamic task-allocation logic within the `EPFSupervisorAgent`. | Phase 3 (Intelligence) | High | Pending | - | Self |
-| **3.2.a** | Create the "Observer" module for output evaluation and correctness checking. | Phase 3 (Intelligence) | High | Pending | - | Self |
+### Key Objectives
+- **Autonomy**: Enable agents to operate with minimal human intervention.
+- **Composability**: Allow the orchestration of multiple specialized sub-agents under a central supervisor.
+- **Verifiability**: Provide built-in planning and evaluation loops (To-Do lists and Rubrics).
 
-***
+## ⚙️ Architecture and Technology Stack
 
-## 🏗️ Project Overview (EPF Agent)
-The EPF Agent is a sophisticated, protocol-driven agent system built using LangGraph and LangChain. Its primary function is to act as an Agent Protocol Controller (APC) by managing specialized agents, handling multi-step workflows, and providing robust interaction with the file system and external skills.
+### 🏗️ Architecture
+The framework adopts a modular, layered architecture:
+1.  **Core Agents**: Logic for task processing and execution (EPFAgent).
+2.  **Orchestration**: The EPFSupervisorAgent manages and coordinates a list of specialized sub-agents.
+3.  **State/Persistence**: Relies on **LangGraph** for stateful execution and uses **Redis** for checkpointing and session storage.
+4.  **API/Interface**: Exposes functionality via an ASGI application (Starlette/Uvicorn) handled by main.py.
 
-- **Current Version:** 0.1.0
-- **Core Architecture:** A sophisticated Supervisor-based system built on LangGraph. The `EPFSupervisorAgent` orchestrates a non-linear, feedback-driven loop involving specialized agents:
-    - `EPFPlanAgent`: Focuses on defining goals, breaking down tasks into verifiable 'To-Do' lists, and defining evaluation criteria (Rubric).
-    - `EPFDoAgent`: The primary executor. It handles action selection, tool usage, and integrates the execution logic into a continuous feedback loop driven by `RubricMiddleware` and the `EPFCheckAgent`.
-    - `EPFCheckAgent`: Responsible for correctness and verification. It receives feedback from the execution state (including To-Do lists) and provides structured validation to the `EPFDoAgent`.
-## 🐍 Technology Stack
-- **Language:** Python 3.14+
-- **Framework:** LangChain, LangGraph, LangChain-litellm
-- **Server:** Uvicorn (via `EPFAgentServer`)
-- **Communication Protocol:** MCP (Model Context Protocol) & ACP
-- **State Management:** LangGraph Checkpointing (supports Redis and Memory backends).
-- **Environment:** Designed to be highly configurable via environment variables.
+### 🛠️ Technology Stack
+- **Language**: Python
+- **AI Orchestration**: LangChain, LangGraph
+- **API Framework**: Starlette (as part of the ASGI app)
+- **Persistence**: Redis (for state, session context, and checkpointers)
+- **LLMs**: Integrates various LLM providers (via ChatLiteLLM) based on environment configuration.
 
-## 🧩 Capabilities & Features
-- **Filesystem Interaction:** The `EPFAgentBackend` provides an array of native file system tools (ls, read_file, glob, grep, write_file, edit_file, delete). These tools are accessed with controlled permission sets (`FilesystemPermission`) to prevent unauthorized modifications.
-- **Skill Integration:** Agents can access specialized capabilities defined via the Skill Protocol (`.agents/skills`), allowing them to leverage external domains (e.g., programming, web-research) without modifying core agents.
-- **State Management:** Leverages LangGraph Checkpointing for state persistence, supporting high-performance backends like Redis or local memory stores.
-- **Interruption & Safety:** Robust built-in interruption handlers for sensitive file operations. Any attempt to modify the file system requires a deliberate decision point in the graph, providing a layer of safety and accountability.
-## 📂 File Structure References
-- **`main.py`**: The core logic containing agent definitions, backend implementations, and server setup.
-- **`.agents/skills`**: Directory where custom skills are defined.
-- **`AGENTS.md`**: This file serves as the master memory/documentation for the agent.
-- **`pyproject.toml`**: Defines project dependencies (LangChain, LangGraph, etc.) and versioning.
+## 🧩 Core Components
 
-## 📜 Agent Workflow
-1. **Initialization:** `EPFAgentServer` starts and identifies available modes/agents.
-2. **Task Request:** A user provides a task to a session.
-3. **Orchestration:** The `EPFSupervisorAgent` determines which sub-agent is appropriate.
-4. **Execution:** The sub-agent uses the backend tools (e.g., to read a file, or generate code).
-5. **Feedback Loop:** Results are passed back through the graph state for planning, execution, and final checking.
+### 👤 Agents
+- **EPFAgent**: The primary execution unit. It is configured with tools, skills, and a system prompt, and manages its own internal state and middleware.
+- **EPFSupervisorAgent**: Acts as the conductor, responsible for spawning and coordinating a list of specialized EPFBaseAgent instances.
+- **SubAgent / CompiledSubAgent**: Abstract representations of an agent's runnable logic within the LangGraph execution flow.
+
+### 🧠 Planning and Control
+The framework includes dedicated mechanisms for task management, which are accessible via internal tools (write_todos, write_rubric):
+- **EPFPlan**: A central object used to structure the agent's roadmap.
+- **Task Tracking**: An atomic To-Do mechanism, managed via write_todos, allows the agent to create, track, and update its progress list.
+- **Evaluation**: A Rubric mechanism, managed via write_rubric, defines the success criteria that the agent must meet upon completion of a task or sub-task.
+
+### ⚙️ Operational Details
+- **Execution**: The system is typically run by starting the ASGI server via main.py (uvicorn).
+- **Configuration**: Environment variables are used extensively (config.py) to toggle features (e.g., REDIS_ENABLE, DEBUG, LLM_API_KEY).
+- **Tools & Skills**: Agents gain capabilities through both built-in, defined LangChain tools and specialized external skills retrieved via the MCP (Multi-Agent Coordination Platform).
+- **Filesystem**: Provides a managed filesystem interface allowing agents to interact with the filesystem, with permissions enforced at the middleware level.
