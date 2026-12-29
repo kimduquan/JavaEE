@@ -49,6 +49,11 @@ public interface Naming {
 		/**
 		 * 
 		 */
+		String CODE = "code";
+		
+		/**
+		 * 
+		 */
 		String SUPERVISOR = "supervisor";
 		
 		/**
@@ -70,6 +75,22 @@ public interface Naming {
 			 * 
 			 */
 			String PROMPT_EXT = ".md";
+		}
+		
+		/**
+		 * 
+		 */
+		interface Code {
+			
+			/**
+			 * 
+			 */
+			String BUILD = "build";
+			
+			/**
+			 * 
+			 */
+			String PLAN = "plan";
 		}
 	}
 	
