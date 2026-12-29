@@ -1,0 +1,7 @@
+/**
+ * Global styles for the SaaS website.
+ * Imports the Tailwind directives and sets up base typography.
+ */
+export default {
+  imports: ['tailwindcss'],
+}

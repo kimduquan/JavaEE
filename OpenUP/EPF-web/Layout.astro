@@ -1,0 +1,25 @@
+---
+// This template is shared across all pages.
+---
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>EPFDoAI | {title} - Multi-AI Agent Orchestration</title>
+  <meta name="description" content="Scale operations without scaling headcount using multi-AI agent orchestration." />
+</head>
+<body class="bg-base-950 font-sans text-neutral-200 min-h-screen antialiased">
+  <Navbar />
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <slot />
+  </main>
+  <footer class="bg-base-900 border-t border-base-800/30 mt-20 py-10 text-center text-sm text-neutral-400">
+    <p>&copy; {new Date().getFullYear()} EPFDoAI. All rights reserved. | Built with Astro & Tailwind CSS.</p>
+    <div class="space-x-4 mt-2">
+      <a href="/privacy" class="hover:text-accent-cyan">Privacy</a>
+      <a href="/terms" class="hover:text-accent-cyan">Terms</a>
+    </div>
+  </footer>
+</body>
+</html>

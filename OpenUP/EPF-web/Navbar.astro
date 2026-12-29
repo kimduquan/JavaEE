@@ -1,0 +1,61 @@
+import Layout from './Layout.astro';
+
+/**
+ * Navbar component for consistent navigation across the site.
+ * Implements the Deep Navy/Dark Charcoal base with Electric Cyan accents.
+ */
+const navItems = [
+  { name: 'Home', href: '/' },
+  { name: 'Features', href: '/features' },
+  { name: 'Pricing', href: '/pricing' },
+  { name: 'Docs', href: '/docs' },
+];
+
+const Navbar = () => (
+  <header class="sticky top-0 z-50 bg-base-950/90 backdrop-blur-md shadow-lg border-b border-base-800/30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between items-center h-20">
+        {/* Logo/Brand */}
+        <a href="/" class="text-2xl font-bold text-accent-cyan tracking-wider">EPFDoAI.</a>
+
+        {/* Desktop Menu */}
+        <nav class="hidden md:flex space-x-8">
+          {navItems.map(item => (
+            <a
+              key={item.name}
+              href={item.href}
+              class="text-neutral-200 hover:text-accent-cyan transition duration-300 font-medium uppercase text-sm tracking-wide"
+            >
+              {item.name}
+            </a>
+          ))}
+        </nav>
+
+        {/* CTA Button */}
+        <div class="hidden md:flex items-center space-x-4">
+          <a
+            href="/login"
+            class="px-5 py-2 text-sm font-medium rounded-full transition duration-300 bg-base-900 text-neutral-200 hover:bg-accent-cyan hover:text-base-900"
+          >
+            Log In
+          </a>
+          <a
+            href="/demo"
+            class="px-6 py-2 text-sm font-bold rounded-full bg-accent-cyan text-base-950 shadow-lg hover:scale-105 transition duration-300"
+          >
+            Request Demo
+          </a>
+        </div>
+        
+        {/* Mobile Menu Button (Placeholder) */}
+        <div class="md:hidden">
+            <button class="text-neutral-200 text-2xl">
+                &#9776; <!-- Hamburger Icon -->
+            </button>
+        </div>
+      </div>
+    </div>
+  </header>
+);
+
+export default Navbar;

@@ -1,0 +1,67 @@
+---
+// Sets metadata for the Documentation page.
+title: "Technical Documentation | EPFDoAI SDK & API"
+---
+<Layout title="Documentation">
+  <!-- Page Header -->
+  <div class="text-center py-16 border-b border-base-800 mb-12">
+    <h1 class="text-6xl md:text-7xl font-extrabold mb-4 text-neutral-200">
+      Developer Documentation
+    </h1>
+    <p class="text-xl text-neutral-400 max-w-2xl mx-auto">
+      A technical deep dive into the EPFDoAI Orchestration SDK and API endpoints.
+    </p>
+  </div>
+
+  <section class="py-12">
+    <div class="max-w-4xl mx-auto space-y-12">
+      
+      <!-- Section: Overview -->
+      <div class="p-8 rounded-2xl bg-base-900 border border-accent-cyan/30 shadow-xl">
+        <h2 class="text-3xl font-bold mb-4 text-accent-cyan">Overview</h2>
+        <p class="text-neutral-300 mb-6">
+          EPFDoAI provides a robust framework for building autonomous, multi-agent workflows. Our system is designed for high reliability and adaptability, allowing your operations to run at scale without manual intervention.
+        </p>
+        <p class="text-neutral-300">
+          The system operates on a central orchestration loop that manages a swarm of specialized agents.
+        </p>
+      </div>
+
+      <!-- Section: API/SDK Guide -->
+      <div class="p-8 rounded-2xl bg-base-900 border border-base-800/30 shadow-xl">
+        <h2 class="text-3xl font-bold mb-6 text-neutral-200">API Integration Guide (Python/Node.js)</h2>
+        
+        <!-- SDK Example -->
+        <h3 class="text-xl font-semibold mb-4 text-accent-indigo">Node.js SDK Example</h3>
+        <pre class="bg-base-950 p-6 rounded-lg overflow-x-auto border border-base-700 text-sm">
+&lt;import { AgentOrchestrator } from '@epfdo/sdk'&gt;
+
+&lt;async function runWorkflow() -&gt; {
+&lt;  const orchestrator = new AgentOrchestrator(&quot;API_KEY_HERE&quot;);&gt;
+&lt;  const plan = await orchestrator.defineWorkflow({
+&lt;    goal: &quot;Automate Q3 Market Research for Agribusiness&quot;,
+&lt;    agents: [{role: &quot;Analyst&quot;}, {role: &quot;ReportGenerator&quot;}]&gt;,
+&lt;  });&gt;
+&lt;  const execution = await orchestrator.executePlan(plan);&gt;
+&lt;  console.log(execution.status); // Awaiting completion
+&lt;}&gt;
+        </pre>
+
+        <h3 class="text-xl font-semibold mb-4 text-accent-indigo mt-10">REST API Endpoint: /v1/workflows</h3>
+        <div class="bg-base-950 p-6 rounded-lg overflow-x-auto border border-base-700">
+          <p class="text-green-400 font-mono">POST /v1/workflows</p>
+          <pre class="whitespace-pre-wrap text-neutral-300 mt-2">
+{
+  "goal": "...",
+  "steps": [
+    {"agent": "...", "action": "...", "parameters": {...}}
+  ],
+  "priority": "high"
+}
+          </pre>
+          <p class="mt-4 text-sm text-neutral-500">Returns a workflow execution ID and status tracking URL.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>
