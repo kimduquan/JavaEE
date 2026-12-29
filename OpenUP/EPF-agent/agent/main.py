@@ -1,12 +1,8 @@
 import asyncio
 from langchain.mcp.adapter import MCPAdapter
-from config import DEBUG, HOST, LLM, MCP_SERVER_URL, PORT, REDIS_CONNECTION_STRING, REDIS_ENABLE, SEARCH_MCP_SERVER_URL
-from fastmcp.skills.skill import Skill
-from langchain_core.tools.base import BaseTool
 from langgraph.checkpoint.redis import AsyncRedisSaver
 from langgraph.store.redis import AsyncRedisStore
 import litellm
-from mcp_types import GetPromptResult, Prompt
 from acp.http.asgi import create_asgi_app
 import uvicorn
 from starlette.requests import Request
@@ -15,22 +11,16 @@ from litellm.utils import register_model
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from epf_agent.factory import EPFAgentFactory
-from provider import EPFAgentProvider, create_agent_provider, create_local_agent_provider
-from util import list_tools, read_skills
+from code_agent.code_agent import create_code_agent_factory
+from config import DEBUG, HOST, LLM, PORT, REDIS_CONNECTION_STRING, REDIS_ENABLE, SEARCH_MCP_SERVER_URL
+from epf_agent.config import MCP_SERVER_URL
+from code_agent.config import CODE_MCP_SERVER_URL
+from epf_agent.factory import create_agent_factory
+from factory import EPFBaseAgentFactory
+from provider import create_agent_provider, create_local_agent_provider
 
 
 SERVERS: list[uvicorn.Server] = []
-
-async def create_agent_factory(mcp: MCPAdapter, provider: EPFAgentProvider) -> EPFAgentFactory:
-    tools: list[BaseTool] = await list_tools(mcp=mcp)
-    skills: list[Skill] = await read_skills(mcp=mcp)
-    prompts: list[Prompt] = await mcp.client.list_prompts()
-    prompt_results: dict[str, GetPromptResult] = {}
-    for prompt in prompts:
-        prompt_result = await mcp.client.get_prompt(name=prompt.name)
-        prompt_results[prompt.name] = prompt_result
-    return EPFAgentFactory(mcp=mcp, provider=provider, tools=tools, skills=skills, prompts=prompts, prompt_results=prompt_results)
 
 async def health_check(request: Request) -> JSONResponse:
     if len(SERVERS) > 0:
@@ -40,9 +30,9 @@ async def health_check(request: Request) -> JSONResponse:
         return JSONResponse({"status": "up"}, status_code=200)
     return JSONResponse({"status": "down"}, status_code=500)
 
-async def serve_agent_server(agent_factory: EPFAgentFactory):
+async def serve_agent_server(agent_factory: EPFBaseAgentFactory, code_agent_factory: EPFBaseAgentFactory):
     agent_app = create_asgi_app(agent_factory=agent_factory.create_agent_connection)
-    code_agent_app = create_asgi_app(agent_factory=agent_factory.create_agent_connection)
+    code_agent_app = create_asgi_app(agent_factory=code_agent_factory.create_agent_connection)
     app = Starlette(
         debug=DEBUG,
         routes=[
@@ -74,17 +64,20 @@ async def main() -> None:
             }
         )
     async with MCPAdapter(MCP_SERVER_URL) as mcp:
-        if REDIS_ENABLE:
-            async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
-                async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
-                    async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
-                        provider = await create_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING, search_mcp=search_mcp)
-                        agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
-                        await serve_agent_server(agent_factory=agent_factory)
-        else:
-            provider = create_local_agent_provider()
-            agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
-            await serve_agent_server(agent_factory=agent_factory)
+        async with MCPAdapter(CODE_MCP_SERVER_URL) as code_mcp:
+            if REDIS_ENABLE:
+                async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
+                    async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
+                        async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
+                            provider = await create_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING, search_mcp=search_mcp)
+                            agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+                            code_agent_factory = await create_code_agent_factory(mcp=code_mcp, provider=provider)
+                            await serve_agent_server(agent_factory=agent_factory, code_agent_factory=code_agent_factory)
+            else:
+                provider = create_local_agent_provider()
+                agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+                code_agent_factory = await create_code_agent_factory(mcp=code_mcp, provider=provider)
+                await serve_agent_server(agent_factory=agent_factory, code_agent_factory=code_agent_factory)
 
 if __name__ == "__main__":
     asyncio.run(main())

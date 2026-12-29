@@ -17,6 +17,7 @@ from epf_agent.epf_agent import EPFAgent, EPFSupervisorAgent
 from epf_agent.server import EPFAgentServer
 from factory import EPFBaseAgentFactory
 from provider import EPFAgentProvider
+from util import list_tools, read_skills
 
 
 class EPFAgentFactory(EPFBaseAgentFactory):
@@ -52,3 +53,13 @@ class EPFAgentFactory(EPFBaseAgentFactory):
 
     def create_supervisor_agent(self, supervisor_prompt: Prompt, supervisor_prompt_result: GetPromptResult, agents: List[EPFBaseAgent], agent_tools: list[BaseTool]) -> EPFBaseAgent:
         return EPFSupervisorAgent(prompt=supervisor_prompt, prompt_result=supervisor_prompt_result, agents=agents, tools=agent_tools, skills=self._skills, provider=self._provider)
+
+async def create_agent_factory(mcp: MCPAdapter, provider: EPFAgentProvider) -> EPFAgentFactory:
+    tools: list[BaseTool] = await list_tools(mcp=mcp)
+    skills: list[Skill] = await read_skills(mcp=mcp)
+    prompts: list[Prompt] = await mcp.client.list_prompts()
+    prompt_results: dict[str, GetPromptResult] = {}
+    for prompt in prompts:
+        prompt_result = await mcp.client.get_prompt(name=prompt.name)
+        prompt_results[prompt.name] = prompt_result
+    return EPFAgentFactory(mcp=mcp, provider=provider, tools=tools, skills=skills, prompts=prompts, prompt_results=prompt_results)

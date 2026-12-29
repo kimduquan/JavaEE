@@ -8,7 +8,7 @@ from acp.schema import (
 from acp.agent.connection import AgentSideConnection
 
 from base import EPFBaseAgent
-from config import AGENT_INFO
+from epf_agent.config import AGENT_INFO
 from server import EPFBaseAgentServer
 
 
