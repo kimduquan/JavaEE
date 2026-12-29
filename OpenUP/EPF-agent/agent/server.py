@@ -1,6 +1,6 @@
 from typing import Any, List, Literal
 from acp import Agent, Client
-from deepagents_acp.server import AgentServerACP, AgentSessionContext
+from deepagents_acp.server import AgentSessionContext
 from langchain.mcp import MCPAdapter
 from langgraph.pregel import Pregel
 from acp.schema import (
@@ -30,7 +30,6 @@ from acp.schema import (
     PromptResponse,
     ResourceContentBlock,
     ResumeSessionResponse,
-    SessionModeState,
     SessionOptionsResponse,
     SessionStatusResponse,
     SetProviderResponse,
@@ -47,7 +46,6 @@ from acp.agent.connection import AgentSideConnection
 
 from base import EPFBaseAgent
 from client import EPFAgentClient
-from config import AGENT_INFO
 from session import EPFAgentSession, EPFAgentSessionContext, set_session_id
 from util import read_skills
 
@@ -288,16 +286,3 @@ class EPFBaseAgentServer(Agent):
         agent = self._get_agent(session_context=session_context)
         context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
         return agent.create_code_session(context=context)
-
-class EPFAgentServer(EPFBaseAgentServer):
-    def __init__(
-        self,
-        connection: AgentSideConnection,
-        mcp: MCPAdapter,
-        path: str,
-        agents: List[EPFBaseAgent],
-        modes: SessionModeState,
-        models: list[dict[str, str]]
-    ):
-        super().__init__(agent_info=AGENT_INFO, connection=connection, mcp=mcp, path=path, agents=agents)
-        self._acp_agent: Agent = AgentServerACP(agent=self.create_agent_session, modes=modes, models=models, load_sessions=True)
