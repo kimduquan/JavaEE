@@ -48,7 +48,7 @@ class EPFBaseAgent:
         for agent_model in MODELS:
             if agent_model.value == model:
                 return agent_model.model
-        return DEFAULT_MODEL
+        return DEFAULT_MODEL.model
 
     def get_system_prompt(self) -> SystemMessage:
         return self._system_prompt

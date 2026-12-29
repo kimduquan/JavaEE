@@ -267,4 +267,4 @@ class EPFAgentSandboxBackend(EPFAgentBackend, SandboxBackendProtocol):
             *,
             timeout: int | None = None,
         ) -> ExecuteResponse:
-        pass
+        return ExecuteResponse(output="")
