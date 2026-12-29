@@ -15,7 +15,7 @@ from litellm.utils import register_model
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from factory import EPFAgentFactory
+from epf_agent.factory import EPFAgentFactory
 from provider import EPFAgentProvider, create_agent_provider, create_local_agent_provider
 from util import list_tools, read_skills
 
