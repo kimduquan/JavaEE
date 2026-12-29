@@ -156,11 +156,11 @@ async function readDirectory(path: string): Promise<FileTreeNode[]> {
                 if(directoryEntries && directoryPath){
                     const entries: FileTreeNode[] = [];
                     for(const entry of directoryEntries){
-                        const entryPath: string[] = [workspace.name];
+                        const entryPath: string[] = [workspace.name].concat(directoryPath).concat(entry.name);
                         entries.push({
                             name: entry.name,
                             kind: entry.handle.kind,
-                            path: entryPath.concat(directoryPath).concat(entry.name).join("/")
+                            path: entryPath.join("/")
                         });
                     }
                     console.log("read directory entries:", path, entries.length);
@@ -314,7 +314,7 @@ async function handleLSMethod(path: string): Promise<LsResult> {
                 }
             }
         }
-        throw new Error("Path '" + path + "' not found.");
+        throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
     }
     catch(err){
         const result: LsResult = {error: "" + err};
@@ -375,7 +375,7 @@ async function handleReadMethod(path: string, params: Map<string, string>): Prom
                 return result;
             }
         }
-        throw new Error("Path '" + path + "' not found.");
+        throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
     }
     catch(err){
         const result: ReadResult = {error: "" + err};
@@ -472,7 +472,7 @@ async function handleEditMethod(path: string, content: string, params: Map<strin
                 await writable.write(newConent.join("\n")).finally(() => writable.close());
             }
         }
-        throw new Error("Path '" + path + "' not found.");
+        throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
     }
     catch(err) {
         const result: EditResult = {error: "" + err};
@@ -499,7 +499,7 @@ async function handleDeleteMethod(path: string): Promise<void> {
             return;
         }
     }
-    throw new Error("Path '" + path + "' not found.");
+    throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
 }
 
 export interface GlobOptions {
@@ -512,7 +512,7 @@ export async function* globFs(
     pattern: string,
     options: GlobOptions = {}
     ): AsyncGenerator<DirectoryEntry> {
-    const { ignore = ['**/node_modules/**', '**/.git/**', '**/.venv/**'], filesOnly = true } = options;
+    const { ignore = ['**/node_modules/**', '**/.*/**'], filesOnly = true } = options;
     const isMatch = picomatch(pattern, { dot: true });
     const isIgnored = picomatch(ignore, { dot: true });
 
@@ -560,6 +560,9 @@ async function handleGlobMethod(path: string, params: Map<string, string>): Prom
                     if(directoryEntry && directoryEntry.handle.kind == "directory"){
                         directoryHandle = directoryEntry.handle;
                     }
+                    else{
+                        throw new Error("Path '" + relativeSegments.join("/") + "' not found.");
+                    }
                 }
 	            else{
 	                directoryHandle = workspace.handle;
@@ -580,7 +583,7 @@ async function handleGlobMethod(path: string, params: Map<string, string>): Prom
                 return result;
             }
         }
-        throw new Error("Path '" + path + "' not found.");
+        throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
     }
     catch(err){
         const result: GlobResult = {error: "" + err};
@@ -683,6 +686,9 @@ async function handleGrepMethod(path: string, params: Map<string, string>): Prom
                 if(grepDirectoryEntry && grepDirectoryEntry.handle.kind == "directory"){
                     directoryHandle = grepDirectoryEntry.handle;
                 }
+                else{
+                    throw new Error("Path '" + grepPathSegments.join("/") + "' not found.");
+                }
             }
             if(directoryHandle){
                 const matches: GrepMatch[] = [];
@@ -702,7 +708,7 @@ async function handleGrepMethod(path: string, params: Map<string, string>): Prom
                 return result;
             }
         }
-        throw new Error("Path '" + path + "' not found.");
+        throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
     }
     catch(err){
         const result: GrepResult = {error: "" + err};
@@ -781,7 +787,7 @@ async function handleWriteFileMethod(path: string, content: string): Promise<voi
             return await writable.write(content).finally(() => writable.close());
         }
     }
-    throw new Error("Path '" + path + "' not found.");
+    throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
 }
 
 async function callExtensionReadMethod(path: string, context?: HostRequestContext): Promise<string> {
@@ -857,7 +863,7 @@ async function readFileContent(path: string, context?: HostRequestContext): Prom
                 return file.text();
             }
         }
-        throw new Error("Path '" + path + "' not found.");
+        throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
     }
     catch(err){
         console.error("read file content error:", path, err);
@@ -898,6 +904,7 @@ async function writeFileContent(path: string, content: string, context?: HostReq
                 console.log("request id:" + context?.requestId);
             }
         }
+        throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
     }
     catch(err){
         console.error("write file content error:", path, err);
