@@ -1,7 +1,6 @@
 package epf.mcp.gateway;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import epf.mcp.gateway.agent.util.PromptUtil;
 import epf.naming.Naming;
 import io.quarkiverse.mcp.server.McpServer;
 import io.quarkiverse.mcp.server.MetaField;
@@ -13,16 +12,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class Agent {
 	
-	private PromptMessage getPrompt(final String name) throws Exception {
-		return PromptMessage.withAssistantRole(Files.readString(Path.of("", Naming.Agent.Prompt.PROMPT_DIR, name + Naming.Agent.Prompt.PROMPT_EXT)));
-	}
-	
 	@McpServer(Naming.AGENT)
 	@Prompt(name = Naming.Agent.PLAN, title="Plan", description="Takes a high-level goal and breaks it down into a structured, actionable checklist (The Plan), while simultaneously defining a set of success criteria (The Rubric) used for later verification.")
 	@MetaField(name = Naming.Agent.SUPERVISOR, value = Naming.Agent.AUTO)
 	@RunOnVirtualThread
 	PromptMessage getPlanPrompt() throws Exception {
-		return getPrompt(Naming.Agent.PLAN);
+		return PromptUtil.readPrompt(Naming.AGENT, Naming.Agent.PLAN);
 	}
 	
 	@McpServer(Naming.AGENT)
@@ -30,7 +25,7 @@ public class Agent {
 	@MetaField(name = Naming.Agent.SUPERVISOR, value = Naming.Agent.AUTO)
 	@RunOnVirtualThread
 	PromptMessage getDoPrompt() throws Exception {
-		return getPrompt(Naming.Agent.DO);
+		return PromptUtil.readPrompt(Naming.AGENT, Naming.Agent.DO);
 	}
 	
 	@McpServer(Naming.AGENT)
@@ -38,7 +33,7 @@ public class Agent {
 	@MetaField(name = Naming.Agent.SUPERVISOR, value = Naming.Agent.AUTO)
 	@RunOnVirtualThread
 	PromptMessage getCheckPrompt() throws Exception {
-		return getPrompt(Naming.Agent.CHECK);
+		return PromptUtil.readPrompt(Naming.AGENT, Naming.Agent.CHECK);
 	}
 	
 	@McpServer(Naming.AGENT)
@@ -46,7 +41,7 @@ public class Agent {
 	@MetaField(name = Naming.Agent.SUPERVISOR, value = Naming.Agent.AUTO)
 	@RunOnVirtualThread
 	PromptMessage getActPrompt() throws Exception {
-		return getPrompt(Naming.Agent.ACT);
+		return PromptUtil.readPrompt(Naming.AGENT, Naming.Agent.ACT);
 	}
 	
 	@McpServer(Naming.AGENT)
@@ -54,6 +49,6 @@ public class Agent {
 	@MetaField(name = Naming.Agent.TYPE, value = Naming.Agent.SUPERVISOR)
 	@RunOnVirtualThread
 	PromptMessage getAutoPrompt() throws Exception {
-		return getPrompt(Naming.Agent.AUTO);
+		return PromptUtil.readPrompt(Naming.AGENT, Naming.Agent.AUTO);
 	}
 }
