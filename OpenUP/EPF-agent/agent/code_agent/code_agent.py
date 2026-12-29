@@ -49,6 +49,7 @@ class EPFCodeAgent(EPFBaseAgent):
             mcp_tools=mcp_tools,
             sandbox=sandbox_backend,
             system_prompt=system_prompt.text,
+            enable_shell=False,
             rubric_model=rubric_model,
             checkpointer=checkpointer,
             store=store,
