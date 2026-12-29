@@ -10,9 +10,9 @@ from langchain.agents.middleware.types import (
     AgentState
 )
 
-from agent import EPFAgent
-from agents.check import EPFCheckAgent
 from backend import EPFAgentBackend
+from epf_agent.agents.check import EPFCheckAgent
+from epf_agent.epf_agent import EPFAgent
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext
 

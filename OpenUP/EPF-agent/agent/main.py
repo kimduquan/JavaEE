@@ -16,8 +16,8 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from factory import EPFAgentFactory
-from util import list_tools, read_skills
 from provider import EPFAgentProvider, create_agent_provider, create_local_agent_provider
+from util import list_tools, read_skills
 
 
 SERVERS: list[uvicorn.Server] = []

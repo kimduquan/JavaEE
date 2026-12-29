@@ -11,13 +11,14 @@ from acp.schema import (
     SessionModeState,
 )
 
-from agent import EPFAgent, EPFSupervisorAgent
-from agents.action import EPFActionAgent
-from agents.check import EPFCheckAgent
-from agents.do import EPFDoAgent
-from agents.plan import EPFPlanAgent
 from base import EPFBaseAgent, get_agent_models
-from constant import ACTION_AGENT, AGENT, AGENT_TYPE, CHECK_AGENT, DO_AGENT, PLAN_AGENT, SUPERVISOR_AGENT
+from constant import AGENT, AGENT_TYPE, SUPERVISOR_AGENT
+from epf_agent.agents.action import EPFActionAgent
+from epf_agent.agents.check import EPFCheckAgent
+from epf_agent.agents.do import EPFDoAgent
+from epf_agent.agents.plan import EPFPlanAgent
+from epf_agent.constant import ACTION_AGENT, CHECK_AGENT, DO_AGENT, PLAN_AGENT
+from epf_agent.epf_agent import EPFAgent, EPFSupervisorAgent
 from provider import EPFAgentProvider
 from server import EPFAgentServer
 
@@ -59,18 +60,9 @@ class EPFBaseAgentFactory:
     def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], modes: SessionModeState, models: list[dict[str, str]]):
         pass
 
-    def create_supervisor_agent(self, supervisor_prompt: Prompt, agents: List[EPFBaseAgent]) -> EPFSupervisorAgent:
-        agent_name = supervisor_prompt.name
-        agent_tools = self.get_agent_tools(agent_name=agent_name)
-        supervisor_prompt_result = self._prompt_results.get(supervisor_prompt.name)
-        supervisor_agent = EPFSupervisorAgent(
-            prompt=supervisor_prompt,
-            prompt_result=supervisor_prompt_result,
-            agents=agents,
-            tools=agent_tools,
-            skills=self._skills,
-            provider=self._provider)
-        return supervisor_agent
+    @abstractmethod
+    def create_supervisor_agent(self, supervisor_prompt: Prompt, supervisor_prompt_result: GetPromptResult, agents: List[EPFBaseAgent], agent_tools: list[BaseTool]) -> EPFBaseAgent:
+        pass
 
     def create_agents(self, supervisor_prompt: Prompt, agent_prompts: list[Prompt]) -> List[EPFBaseAgent]:
         sub_agents: List[EPFBaseAgent] = []
@@ -78,7 +70,10 @@ class EPFBaseAgentFactory:
             agent_prompt_result = self._prompt_results.get(agent_prompt.name)
             agent = self.create_agent(prompt=agent_prompt, prompt_result=agent_prompt_result)
             sub_agents.append(agent)
-        supervisor_agent = self.create_supervisor_agent(supervisor_prompt=supervisor_prompt, agents=sub_agents)
+        supervisor_name = supervisor_prompt.name
+        supervisor_tools = self.get_agent_tools(agent_name=supervisor_name)
+        supervisor_prompt_result = self._prompt_results.get(supervisor_prompt.name)
+        supervisor_agent = self.create_supervisor_agent(supervisor_prompt=supervisor_prompt, supervisor_prompt_result=supervisor_prompt_result, agents=sub_agents, agent_tools=supervisor_tools)
         agents: List[EPFBaseAgent] = [
             supervisor_agent
         ]
@@ -134,3 +129,6 @@ class EPFAgentFactory(EPFBaseAgentFactory):
 
     def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], modes: SessionModeState, models: list[dict[str, str]]):
         return EPFAgentServer(connection=connection, mcp=mcp, path=path, agents=agents, modes=modes, models=models)
+
+    def create_supervisor_agent(self, supervisor_prompt: Prompt, supervisor_prompt_result: GetPromptResult, agents: List[EPFBaseAgent], agent_tools: list[BaseTool]) -> EPFBaseAgent:
+        return EPFSupervisorAgent(prompt=supervisor_prompt, prompt_result=supervisor_prompt_result, agents=agents, tools=agent_tools, skills=self._skills, provider=self._provider)

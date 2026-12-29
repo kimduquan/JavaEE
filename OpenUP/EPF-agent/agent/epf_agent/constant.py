@@ -1,0 +1,5 @@
+PLAN_AGENT = "plan"
+DO_AGENT = "do"
+CHECK_AGENT = "check"
+ACTION_AGENT = "act"
+PLAN_CONFIG = "plan"

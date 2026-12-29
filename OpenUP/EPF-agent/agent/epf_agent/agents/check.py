@@ -5,8 +5,8 @@ from langchain.chat_models import BaseChatModel
 from langchain.tools import BaseTool
 from mcp_types import GetPromptResult, Prompt
 
-from agent import EPFAgent, EPFSubAgent
 from backend import EPFAgentBackend
+from epf_agent.epf_agent import EPFAgent, EPFSubAgent
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext
 

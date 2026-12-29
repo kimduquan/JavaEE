@@ -4,7 +4,7 @@ from mcp_types import GetPromptResult, Prompt
 from langchain.agents.middleware import InterruptOnConfig
 from langchain.agents.middleware.todo import WriteTodosInput
 
-from agent import EPFAgent
+from epf_agent.epf_agent import EPFAgent
 from middleware import EPFTodoListMiddleware
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext

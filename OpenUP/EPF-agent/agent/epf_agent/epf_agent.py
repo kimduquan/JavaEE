@@ -24,7 +24,8 @@ from langgraph.graph.state import CompiledStateGraph
 from backend import EPFAgentBackend
 from base import EPFBaseAgent, SubAgentType
 from config import DEBUG, LLM_BACKOFF_FACTOR, LLM_INITIAL_DELAY, LLM_MAX_DELAY, LLM_MAX_RETRIES, SEARCH_ENABLE
-from constant import AGENT_MEMORY_FILE, AGENT_SKILLS_DIR, PLAN_CONFIG
+from constant import AGENT_MEMORY_FILE, AGENT_SKILLS_DIR
+from epf_agent.constant import PLAN_CONFIG
 from model import EPFAgentContext, EPFAgentResponse, EPFAgentState, EPFPlan, WriteRubricInput
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext

@@ -1,7 +1,7 @@
 from langchain.tools import BaseTool
 from mcp_types import GetPromptResult, Prompt
 
-from code_agent import EPFCodeAgent
+from code_agent.code_agent import EPFCodeAgent
 from provider import EPFAgentProvider
 
 

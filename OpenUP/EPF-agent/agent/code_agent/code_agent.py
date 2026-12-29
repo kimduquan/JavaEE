@@ -12,10 +12,10 @@ from deepagents.backends.protocol import SandboxBackendProtocol
 
 from backend import EPFAgentBackend, EPFAgentSandboxBackend
 from base import EPFBaseAgent
+from code_agent.factory import EPFCodeAgentFactory
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext, get_session_id
 from util import list_tools, read_skills
-from code_agent import EPFCodeAgentFactory
 
 
 class EPFCodeAgent(EPFBaseAgent):

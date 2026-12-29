@@ -6,7 +6,7 @@ from langchain.agents.middleware.todo import PlanningState, Todo, WriteTodosInpu
 from langgraph.prebuilt import ToolRuntime
 from langgraph.graph.state import Command
 
-from constant import PLAN_CONFIG
+from epf_agent.constant import PLAN_CONFIG
 from model import EPFPlan
 
 

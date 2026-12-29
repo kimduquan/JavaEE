@@ -7,10 +7,10 @@ from acp.agent.connection import AgentSideConnection
 from acp.schema import SessionModeState
 
 from base import EPFBaseAgent
-from code_agent import EPFCodeAgent
+from code_agent.code_agent import EPFCodeAgent
+from code_agent.server import EPFCodeAgentServer
 from factory import EPFBaseAgentFactory
 from provider import EPFAgentProvider
-from .server import EPFCodeAgentServer
 
 
 class EPFCodeAgentFactory(EPFBaseAgentFactory):
