@@ -10,6 +10,6 @@ from server import EPFBaseAgentServer
 
 
 class EPFCodeAgentServer(EPFBaseAgentServer):
-    def __init__(self, connection: AgentSideConnection, mcp: MCPAdapter,path: str, agents: list[EPFBaseAgent], modes: SessionModeState, models: list[dict[str, str]], store: BaseStore):
-        super().__init__(agent_info=CODE_AGENT_INFO, connection=connection, mcp=mcp, path=path, agents=agents)
-        self._acp_agent = AgentServerACP(self.create_code_agent_session, modes, models, True, store)
+    def __init__(self, connection: AgentSideConnection, mcp: MCPAdapter,path: str, agents: list[EPFBaseAgent], default_agent: EPFBaseAgent, store: BaseStore):
+        super().__init__(agent_info=CODE_AGENT_INFO, connection=connection, mcp=mcp, path=path, agents=agents, default_agent=default_agent)
+        self._acp_agent = AgentServerACP(agent=self.create_code_agent_session, store=store)

@@ -30,9 +30,7 @@ class EPFAgentFactory(EPFBaseAgentFactory):
         prompt_results: dict[str, GetPromptResult]):
         super().__init__(mcp=mcp, provider=provider, tools=tools, skills=skills, prompts=prompts, prompt_results=prompt_results)
 
-    def create_agent(self, prompt: Prompt, prompt_result: GetPromptResult) -> EPFBaseAgent:
-        agent_name = prompt.name
-        agent_tools = self.get_agent_tools(agent_name=agent_name)
+    def create_agent(self, agent_name: str, prompt: Prompt, prompt_result: GetPromptResult, agent_tools: list[BaseTool]) -> EPFBaseAgent:
         check_agent: EPFCheckAgent = None
         if agent_name == PLAN_AGENT:
             return EPFPlanAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
@@ -48,8 +46,8 @@ class EPFAgentFactory(EPFBaseAgentFactory):
             return EPFActionAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
         return EPFAgent(prompt=prompt, prompt_result=prompt_result, tools=agent_tools, skills=self._skills, provider=self._provider)
 
-    def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], modes: SessionModeState, models: list[dict[str, str]]):
-        return EPFAgentServer(connection=connection, mcp=mcp, path=path, agents=agents, modes=modes, models=models)
+    def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], default_agent: EPFBaseAgent, modes: SessionModeState, models: list[dict[str, str]]):
+        return EPFAgentServer(connection=connection, mcp=mcp, path=path, agents=agents, default_agent=default_agent, modes=modes, models=models)
 
     def create_supervisor_agent(self, supervisor_prompt: Prompt, supervisor_prompt_result: GetPromptResult, agents: List[EPFBaseAgent], agent_tools: list[BaseTool]) -> EPFBaseAgent:
         return EPFSupervisorAgent(prompt=supervisor_prompt, prompt_result=supervisor_prompt_result, agents=agents, tools=agent_tools, skills=self._skills, provider=self._provider)

@@ -4,22 +4,20 @@ from deepagents_acp.server import AgentSessionContext
 from deepagents_code.agent import create_cli_agent
 from fastmcp import Skill
 from langchain.chat_models import BaseChatModel
-from langchain.mcp.adapter import MCPAdapter
 from langchain.tools import BaseTool
 from langgraph.pregel import Pregel
 from mcp_types import GetPromptResult, Prompt
 from deepagents.backends.protocol import SandboxBackendProtocol
 
 from backend import EPFAgentBackend, EPFAgentSandboxBackend
-from base import EPFBaseAgent
-from code_agent.factory import EPFCodeAgentFactory
+from base import EPFBaseAgent, SubAgentType
+from constant import AGENT_MEMORY_FILE, AGENT_SKILLS_DIR
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext, get_session_id
-from util import list_tools, read_skills
 
 
 class EPFCodeAgent(EPFBaseAgent):
-    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], mcp_tools: list[BaseTool], provider: EPFAgentProvider):
+    def __init__(self, sub_agent_type: SubAgentType, prompt: Prompt, prompt_result: GetPromptResult, tools: list[BaseTool], mcp_tools: list[BaseTool], provider: EPFAgentProvider):
         super().__init__(sub_agent_type="CompiledSubAgent", prompt=prompt, prompt_result=prompt_result, tools=tools, provider=provider)
         self._mcp_tools: list[BaseTool] = mcp_tools
 
@@ -32,17 +30,11 @@ class EPFCodeAgent(EPFBaseAgent):
     def get_rubric_model(self, session_context: AgentSessionContext) -> BaseChatModel:
         return self.get_model(model=session_context.model)
 
-    def get_tools(self, context: EPFAgentSessionContext, backend: EPFAgentSandboxBackend) -> list[BaseTool]:
-        tools: list[BaseTool] = []
-        tools.extend(self._tools)
-        tools.extend(self._mcp_tools)
-        return tools
-
     def create_code_session(self, context: EPFAgentSessionContext) -> Pregel[Any, Any, Any, Any]:
         model = self.get_model(model=context.session_context.model)
         tools = self.get_tools()
         mcp_tools = self.get_mcp_tools()
-        sandbox_backend = self.get_backend(session_context=context.session_context)
+        sandbox_backend = self.get_backend(context=context)
         system_prompt = self.get_system_prompt()
         rubric_model = self.get_rubric_model(session_context=context.session_context)
         provider = self.get_provider()
@@ -69,12 +61,18 @@ class EPFCodeAgent(EPFBaseAgent):
         prompt = self.get_prompt()
         return CompiledSubAgent(name=prompt.name, description=prompt.description, runnable=session)
 
-async def create_code_agent_factory(mcp: MCPAdapter, provider: EPFAgentProvider) -> EPFCodeAgentFactory:
-    tools: list[BaseTool] = await list_tools(mcp=mcp)
-    skills: list[Skill] = await read_skills(mcp=mcp)
-    prompts: list[Prompt] = await mcp.client.list_prompts()
-    prompt_results: dict[str, GetPromptResult] = {}
-    for prompt in prompts:
-        prompt_result = await mcp.client.get_prompt(name=prompt.name)
-        prompt_results[prompt.name] = prompt_result
-    return EPFCodeAgentFactory(mcp=mcp, provider=provider, tools=tools, mcp_tools=[], skills=skills, prompts=prompts, prompt_results=prompt_results)
+class EPFCodeSupervisorAgent(EPFCodeAgent):
+    def __init__(self, prompt: Prompt, prompt_result: GetPromptResult, agents: list[EPFBaseAgent], tools: list[BaseTool], mcp_tools: list[BaseTool], provider: EPFAgentProvider):
+        super().__init__(sub_agent_type="CompiledSubAgent", prompt=prompt, prompt_result=prompt_result, tools=tools, mcp_tools=mcp_tools, provider=provider)
+        self._memory: list[str] = [AGENT_MEMORY_FILE]
+        self._skills_dirs: list[str] = [AGENT_SKILLS_DIR]
+        self._agents: list[EPFBaseAgent] = []
+        for agent in agents:
+            self._agents.append(agent)
+
+    def create_sub_agents(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None:
+        sub_agents: list[SubAgent | CompiledSubAgent | AsyncSubAgent] = []
+        for agent in self._agents:
+            subagent: SubAgent | CompiledSubAgent | AsyncSubAgent = agent.create_sub_agent_session(context=context, backend=backend)
+            sub_agents.append(subagent)
+        return sub_agents

@@ -11,7 +11,7 @@ from litellm.utils import register_model
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from code_agent.code_agent import create_code_agent_factory
+from code_agent.factory import create_code_agent_factory
 from config import DEBUG, HOST, LLM, PORT, REDIS_CONNECTION_STRING, REDIS_ENABLE, SEARCH_MCP_SERVER_URL
 from epf_agent.config import MCP_SERVER_URL
 from code_agent.config import CODE_MCP_SERVER_URL

@@ -46,11 +46,11 @@ class EPFBaseAgentFactory:
         return modes
 
     @abstractmethod
-    def create_agent(self, prompt: Prompt, prompt_result: GetPromptResult) -> EPFBaseAgent:
+    def create_agent(self, agent_name: str, prompt: Prompt, prompt_result: GetPromptResult, agent_tools: list[BaseTool]) -> EPFBaseAgent:
         pass
 
     @abstractmethod
-    def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], modes: SessionModeState, models: list[dict[str, str]]):
+    def create_agent_server(self, connection: AgentSideConnection, mcp: MCPAdapter, path: str, agents: List[EPFBaseAgent], default_agent: EPFBaseAgent, modes: SessionModeState, models: list[dict[str, str]]):
         pass
 
     @abstractmethod
@@ -61,7 +61,9 @@ class EPFBaseAgentFactory:
         sub_agents: List[EPFBaseAgent] = []
         for agent_prompt in agent_prompts:
             agent_prompt_result = self._prompt_results.get(agent_prompt.name)
-            agent = self.create_agent(prompt=agent_prompt, prompt_result=agent_prompt_result)
+            agent_name = agent_prompt.name
+            agent_tools = self.get_agent_tools(agent_name=agent_name)
+            agent = self.create_agent(agent_name=agent_name, prompt=agent_prompt, prompt_result=agent_prompt_result, agent_tools=agent_tools)
             sub_agents.append(agent)
         supervisor_name = supervisor_prompt.name
         supervisor_tools = self.get_agent_tools(agent_name=supervisor_name)
@@ -86,8 +88,9 @@ class EPFBaseAgentFactory:
             if(supervisor == supervisor_prompt.name):
                 agent_prompts.append(prompt)
         agents = self.create_agents(supervisor_prompt=supervisor_prompt, agent_prompts=agent_prompts)
-        default_agent_mode = agents[0].get_mode()
+        default_agent = agents[0]
+        default_agent_mode = default_agent.get_mode()
         agent_modes = self.init_agent_modes(agents=agents)
         models = get_agent_models()
         modes = SessionModeState(current_mode_id=default_agent_mode.id, available_modes=agent_modes)
-        return self.create_agent_server(connection=connection, mcp=self._mcp, path="", agents=agents, modes=modes, models=models)
+        return self.create_agent_server(connection=connection, mcp=self._mcp, path="", agents=agents, default_agent=default_agent, modes=modes, models=models)

@@ -1,4 +1,4 @@
-from typing import Any, List, Literal
+from typing import Any, Literal
 from acp import Agent, Client
 from deepagents_acp.server import AgentSessionContext
 from langchain.mcp import MCPAdapter
@@ -57,7 +57,8 @@ class EPFBaseAgentServer(Agent):
             connection: AgentSideConnection,
             mcp: MCPAdapter,
             path: str,
-            agents: List[EPFBaseAgent],
+            agents: list[EPFBaseAgent],
+            default_agent: EPFBaseAgent
         ) -> None:
         self._agent_info: Implementation = agent_info
         self._connection: AgentSideConnection = connection
@@ -65,9 +66,10 @@ class EPFBaseAgentServer(Agent):
         self._path: str = path
         if not self._path.endswith("/"):
             self._path = self._path + "/"
-        self._agents: List[EPFBaseAgent] = []
+        self._agents: list[EPFBaseAgent] = []
         for agent in agents:
             self._agents.append(agent)
+        self._default_agent: EPFBaseAgent = default_agent
         self._acp_agent: Agent = None
         self._client: EPFAgentClient = None
         self._sessions: dict[str, EPFAgentSession] = {}
@@ -271,18 +273,18 @@ class EPFBaseAgentServer(Agent):
                 ]
             }
 
-    def _get_agent(self, session_context: AgentSessionContext) -> EPFBaseAgent:
+    def get_agent(self, session_context: AgentSessionContext) -> EPFBaseAgent:
         for agent in self._agents:
             if agent.get_mode().id == session_context.mode:
                 return agent
-        raise ValueError(f"Agent mode {session_context.mode} not found.")
+        return self._default_agent
 
     def create_agent_session(self, session_context: AgentSessionContext) -> CompiledStateGraph:
-        agent = self._get_agent(session_context=session_context)
+        agent = self.get_agent(session_context=session_context)
         context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
         return agent.create_session(context=context)
 
     def create_code_agent_session(self, session_context: AgentSessionContext) -> Pregel[Any, Any, Any, Any]:
-        agent = self._get_agent(session_context=session_context)
+        agent = self.get_agent(session_context=session_context)
         context = EPFAgentSessionContext(connection=self._connection, session_context=session_context, session=self._new_session, client=self._client)
         return agent.create_code_session(context=context)

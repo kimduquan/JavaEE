@@ -1,5 +1,6 @@
-from typing import Any, Literal
+from typing import Any, List, Literal
 from deepagents import AsyncSubAgent, CompiledSubAgent, SubAgent
+from fastmcp import Skill
 from langchain.chat_models import BaseChatModel
 from langchain.messages import SystemMessage
 from langchain_core.tools.base import BaseTool
@@ -13,13 +14,14 @@ from acp.schema import (
 
 from backend import EPFAgentBackend
 from config import LLM, LLM_API_KEY, LLM_API_URL, LLM_NAME
+from constant import AGENT_MEMORY_FILE, AGENT_SKILLS_DIR
 from model import EPFModel
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext
 
-
+DEFAULT_MODEL: EPFModel = EPFModel(name=LLM_NAME, value=LLM, description=LLM_NAME, model=ChatLiteLLM(model=LLM, api_base=LLM_API_URL, api_key=LLM_API_KEY))
 MODELS: list[EPFModel] = [
-    EPFModel(name=LLM_NAME, value=LLM, description=LLM_NAME, model=ChatLiteLLM(model=LLM, api_base=LLM_API_URL, api_key=LLM_API_KEY))
+    DEFAULT_MODEL
 ]
 
 def get_agent_models() -> list[dict[str, str]]:
@@ -46,6 +48,7 @@ class EPFBaseAgent:
         for agent_model in MODELS:
             if agent_model.value == model:
                 return agent_model.model
+        return DEFAULT_MODEL
 
     def get_system_prompt(self) -> SystemMessage:
         return self._system_prompt
@@ -73,3 +76,19 @@ class EPFBaseAgent:
 
     def create_code_session(self, context: EPFAgentSessionContext) -> Pregel[Any, Any, Any, Any]:
         return None
+
+class EPFBaseSupervisorAgent(EPFBaseAgent):
+    def __init__(self, sub_agent_type: SubAgentType, prompt: Prompt, prompt_result: GetPromptResult, agents: List[EPFBaseAgent], tools: list[BaseTool], skills: list[Skill], provider: EPFAgentProvider):
+        super().__init__(sub_agent_type=sub_agent_type, prompt=prompt, prompt_result=prompt_result, tools=tools, skills=skills, provider=provider)
+        self._memory: list[str] = [AGENT_MEMORY_FILE]
+        self._skills_dirs: list[str] = [AGENT_SKILLS_DIR]
+        self._agents: List[EPFBaseAgent] = []
+        for agent in agents:
+            self._agents.append(agent)
+
+    def create_sub_agents(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None:
+        sub_agents: list[SubAgent | CompiledSubAgent | AsyncSubAgent] = []
+        for agent in self._agents:
+            subagent: SubAgent | CompiledSubAgent | AsyncSubAgent = agent.create_sub_agent_session(context=context, backend=backend)
+            sub_agents.append(subagent)
+        return sub_agents
