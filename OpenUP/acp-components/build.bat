@@ -1,6 +1,5 @@
-set VITE_AGENT_URL=wss://agent-192-168-1-7.nip.io/acp
 ::set VITE_AGENT_URL=wss://agent./acp
-::set VITE_AGENT_URL=wss://agent./acp
+::set VITE_CODE_AGENT_URL=wss://agent./code/acp
 cd acp-components
 call git clean -f -d .
 call pnpm install
