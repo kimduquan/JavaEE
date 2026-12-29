@@ -41,13 +41,20 @@ import { AcpApp, LoginDialog, WorkbenchShell, useAcpStore } from '@acp-component
 import { createWebPlatform } from './webPlatform';
 
 const AGENT_URL = import.meta.env.VITE_AGENT_URL;
+const CODE_AGENT_URL = import.meta.env.VITE_CODE_AGENT_URL;
 
-const builtinAgents: AgentConfig[] = 
+const builtinAgents: AgentConfig[] =
     [{
-      id: 'built-in-agent',
+      id: 'epf-agent',
       name: 'Built-in Agent',
       protocol: 'v1',
       transport: { type: 'websocket', url: AGENT_URL },
+    },
+    {
+      id: 'epf-code-agent',
+      name: 'Built-in Code Agent',
+      protocol: 'v1',
+      transport: { type: 'websocket', url: CODE_AGENT_URL },
     }];
 
 function AppInner() {
