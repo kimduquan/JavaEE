@@ -267,4 +267,16 @@ class EPFAgentSandboxBackend(EPFAgentBackend, SandboxBackendProtocol):
             *,
             timeout: int | None = None,
         ) -> ExecuteResponse:
+        if self._client.client_capabilities.fs.read_text_file is True:
+            session_id = get_session_id()
+            params: dict[str, Any] = {"command": command}
+            if timeout is not None:
+                params["timeout"] = timeout
+            result = await self._call_fs_ext_read_method(
+                session_id=session_id,
+                method="execute",
+                path="",
+                params=params
+                )
+            return TypeAdapter(ExecuteResponse).validate_json(result)
         return ExecuteResponse(output="")
