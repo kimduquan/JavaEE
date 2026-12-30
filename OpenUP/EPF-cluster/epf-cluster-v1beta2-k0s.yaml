@@ -126,13 +126,13 @@ spec:
             
             [plugins."io.containerd.grpc.v1.cri".registry]
               config_path = "/etc/k0s/certs.d"
-        - path: /etc/k0s/certs.d/192.168.1.6:32000/hosts.toml
+        - path: /etc/k0s/certs.d/192.168.1.5:32000/hosts.toml
           owner: root:root
           permissions: "0644"
           content: |
-            server = "http://192.168.1.6:32000"
+            server = "http://192.168.1.5:32000"
             
-            [host."http://192.168.1.6:32000"]
+            [host."http://192.168.1.5:32000"]
             capabilities = ["pull", "resolve"]
 ---
 apiVersion: cluster.x-k8s.io/v1beta2
