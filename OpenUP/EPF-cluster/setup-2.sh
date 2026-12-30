@@ -13,3 +13,7 @@ cd ../
 cd Kafka
 $kubectl --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} apply -f service-import.yaml
 cd ../
+
+cd KubeAI
+$kubectl --kubeconfig=${EPF_CLUSTER_KUBE_CONFIG} apply -f service-import.yaml
+cd ../
