@@ -250,6 +250,12 @@ interface FileDownloadResult {
     error?: FileOperationError;
 }
 
+interface ExecuteResult {
+    output: string;
+    exit_code?: number;
+    truncated?: boolean;
+}
+
 function createLineSplitter(): TransformStream<string, string[]> {
     let remainder = '';
     return new TransformStream<string, string[]>({
@@ -790,6 +796,67 @@ async function handleWriteFileMethod(path: string, content: string): Promise<voi
     throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
 }
 
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function handleExecuteCommandMethod(path: string, params: Map<string, string>): Promise<ExecuteResult> {
+    const command = params.get("command");
+    const timeoutParam = params.get("timeout");
+    const timeout: number | undefined = timeoutParam? parseInt(timeoutParam):undefined;
+    const pathSegments = parseSegments(path);
+    const workspace = await getWorkspace(pathSegments);
+    if(workspace && command){
+        const tempDir: FileSystemDirectoryHandle = await workspace.handle.getDirectoryHandle(".tmp");
+        if(tempDir){
+            const timestamp: number = Date.now();
+            const inputFileName = "" + timestamp;
+            const outputFileName = "out-" + timestamp;
+            const errorFileName = "err-" + timestamp;
+            const inputFileHandle = await tempDir.getFileHandle(inputFileName, {create: true});
+            const writable = await inputFileHandle.createWritable({keepExistingData:true});
+            await writable.write(command).finally(() => writable.close());
+            let duration = 0;
+            let prevTime = Date.now();
+            let inputDone = false;
+            let outputDone = false;
+            while(!inputDone || !outputDone){
+                try{
+                    await tempDir.getFileHandle(inputFileName);
+                }
+                catch {
+                    inputDone = true;
+                }
+                if(inputDone){
+                    try{
+                        const outputFileHandle = await tempDir.getFileHandle(outputFileName);
+                        const outputFile = await outputFileHandle.getFile();
+                        const output = await outputFile.text();
+                        const index = output.indexOf("\n");
+                        const errorFileHandle = await tempDir.getFileHandle(errorFileName);
+                        const errorFile = await errorFileHandle.getFile();
+                        const error = await errorFile.text();
+                        const exitCode = parseInt(output.slice(0, index).trim());
+                        const result: ExecuteResult = {output:output.slice(index + 1) + error, exit_code:exitCode};
+                        await tempDir.removeEntry(outputFileName);
+                        await tempDir.removeEntry(errorFileName);
+                        return result;
+                    }
+                    catch {
+                        outputDone = true;
+                    }
+                }
+                if(timeout && duration > timeout){
+                    break;
+                }
+                duration += (Date.now() - prevTime);
+                prevTime = Date.now();
+                await sleep(200);
+            }
+            await tempDir.removeEntry(inputFileName);
+        }
+    }
+    throw new Error("Path '" + path + "' not found.");
+}
+
 async function callExtensionReadMethod(path: string, context?: HostRequestContext): Promise<string> {
     const url = new URL(path);
     const cwd = url.hostname;
@@ -814,6 +881,9 @@ async function callExtensionReadMethod(path: string, context?: HostRequestContex
             break;
         case "download":
             result = await handleDownloadFileMethod(target_path);
+            break;
+        case "execute":
+            result = await handleExecuteCommandMethod(target_path, params);
             break;
     }
     return JSON.stringify(result);
