@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -9,11 +10,13 @@ import (
 	"path/filepath"
 	"strings"
 )
-
 const WatchDir = "./tmp"
 
 func main() {
-	if err := setupWatcher(WatchDir); err != nil {
+	watchDir := flag.String("watch-dir", "./tmp", "The directory to watch for .in files.")
+	flag.Parse()
+
+	if err := setupWatcher(*watchDir); err != nil {
 		log.Fatalf("Setup failed: %v", err)
 	}
 
@@ -23,9 +26,9 @@ func main() {
 	}
 	defer watcher.Close()
 
-	err = watcher.Add(WatchDir)
+	err = watcher.Add(*watchDir)
 	if err != nil {
-		log.Fatalf("Error adding watcher to directory %s: %v", WatchDir, err)
+		log.Fatalf("Error adding watcher to directory %s: %v", *watchDir, err)
 	}
 
 	for {
@@ -87,8 +90,20 @@ func processNewFile(filePath string) error {
 	}
 	defer errFile.Close()
 
-	// 4. Configure command output to go to console and file
-	cmd := exec.NewCmd("/bin/sh", "-c", command)
+	// 4. Parse command and arguments to prevent shell injection
+	// Note: This transformation assumes command and arguments are space-separated.
+	// If the original shell logic was required (pipes, complex syntax), 
+	// this change limits functionality but drastically improves security.
+	parts := strings.Fields(command)
+	if len(parts) == 0 {
+		return fmt.Errorf("command string is empty after trimming")
+	}
+
+	executable := parts[0]
+	args := parts[1:]
+
+	// 5. Configure command execution (Direct binary execution)
+	cmd := exec.NewCmd(executable, args...)
 	
 	// Pass current environment
 	cmd.Env = os.Environ()
@@ -97,11 +112,10 @@ func processNewFile(filePath string) error {
 	cmd.Stdout = io.MultiWriter(os.Stdout, outFile)
 	cmd.Stderr = io.MultiWriter(os.Stdout, errFile)
 
-	// 5. Run command
+	// 6. Run command
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("command execution failed: %w", err)
 	}
-
 	// 6. Capture exit code
 	exitCode := cmd.ProcessState.ExitCode()
 
