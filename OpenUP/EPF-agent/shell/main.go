@@ -17,9 +17,6 @@ func main() {
 		log.Fatalf("Setup failed: %v", err)
 	}
 
-	fmt.Printf("✅ epf-shell watcher initialized.\n")
-	fmt.Printf("➡️ Watching for new command files in: %s\n", filepath.Join("."))
-
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		log.Fatalf("Error creating watcher: %v", err)
@@ -40,10 +37,10 @@ func main() {
 
 			// Rule 1: Only process files with extension .in
 			if event.Op&fsnotify.Create == fsnotify.Create && strings.HasSuffix(event.Name, ".in") {
-				fmt.Printf("\n--- 🚀 New Command File Detected: %s ---\n", filepath.Base(event.Name))
-
+				// Minimal logging: only announce the trigger
+				fmt.Printf("Command detected from: %s\n", filepath.Base(event.Name))
 				if err := processNewFile(event.Name); err != nil {
-					log.Printf("❌ Fatal Error during execution for %s: %v", event.Name, err)
+					log.Printf("Command execution failed: %v", err)
 				}
 			}
 
@@ -51,7 +48,7 @@ func main() {
 			if !ok {
 				return
 			}
-			log.Printf("⚠️ Watcher Error: %v", err)
+			log.Printf("Watcher error: %v", err)
 		}
 	}
 }
@@ -73,16 +70,11 @@ func processNewFile(filePath string) error {
 
 	// 2. Determine file names
 	baseName := filepath.Base(filePath)
-	// Remove .in extension to get the base name for output files
 	outputBaseName := baseName[:len(baseName)-len(".in")]
 	outputFilePath := outputBaseName + ".out"
 	errorFilePath := outputBaseName + ".err"
 
-	fmt.Printf("🛠️  -> Command: %s\n", command)
-	fmt.Printf("➡️  -> Output path: %s\n", outputFilePath)
-	fmt.Printf("❌  -> Error path: %s\n", errorFilePath)
-
-	// 3. Open file handlers for writing
+	// 3. Open file handlers
 	outFile, err := os.OpenFile(outputFilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		return fmt.Errorf("failed to create output file: %w", err)
@@ -95,25 +87,25 @@ func processNewFile(filePath string) error {
 	}
 	defer errFile.Close()
 
-	// 4. Configure command output to go to both console and file
+	// 4. Configure command output to go to console and file
 	cmd := exec.NewCmd("/bin/sh", "-c", command)
 	
-	// *** KEY CHANGE: Pass current process environment variables ***
+	// Pass current environment
 	cmd.Env = os.Environ()
 
-	cmd.Stdout = io.MultiWriter(os.Stdout, outFile) // Terminal AND Output File
-	cmd.Stderr = io.MultiWriter(os.Stdout, errFile) // Terminal AND Error File
+	// Capture combined output to STDOUT/STDERR and pipe to both console and file
+	cmd.Stdout = io.MultiWriter(os.Stdout, outFile)
+	cmd.Stderr = io.MultiWriter(os.Stdout, errFile)
 
-	fmt.Println("--- Executing Command ---")
+	// 5. Run command
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("command execution failed: %w", err)
 	}
-	fmt.Println("------------------------")
 
-	// 5. Capture exit code
+	// 6. Capture exit code
 	exitCode := cmd.ProcessState.ExitCode()
 
-	// 6. Write exit code to respective files
+	// 7. Write exit code to respective files
 	if err := appendToFile(outputFilePath, fmt.Sprintf("\n%d", exitCode)); err != nil {
 		return fmt.Errorf("failed to update out file: %w", err)
 	}
@@ -121,16 +113,14 @@ func processNewFile(filePath string) error {
 		return fmt.Errorf("failed to update err file: %w", err)
 	}
 
-	// 7. Cleanup: Remove the input file
+	// 8. Cleanup: Remove the input file
 	if err := os.Remove(filePath); err != nil {
 		return fmt.Errorf("processed successfully, but failed to remove input file: %w", err)
 	}
 
-	fmt.Println("\n✅ Execution complete. Input file removed.")
 	return nil
 }
 
-// readCommandFromFile reads the command content.
 func readCommandFromFile(filePath string, command *string) error {
 	file, err := os.Open(filePath)
 	if err != nil {
@@ -138,7 +128,6 @@ func readCommandFromFile(filePath string, command *string) error {
 	}
 	defer file.Close()
 
-	// Reading up to 1MB of command content.
 	data := make([]byte, 1024*1024)
 	n, err := io.ReadFull(file, data)
 	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
@@ -148,15 +137,12 @@ func readCommandFromFile(filePath string, command *string) error {
 	return nil
 }
 
-// appendToFile handles adding the exit code to the specified file.
 func appendToFile(filePath string, content string) error {
-	// Open in append mode
 	f, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-
 	_, err = f.WriteString(content)
 	return err
 }
