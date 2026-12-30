@@ -23,7 +23,7 @@ cd Jaeger
 cd ../
 
 cd WildFly
-#./wildfly.sh
+./wildfly.sh
 cd ../
 
 cd RustFS
