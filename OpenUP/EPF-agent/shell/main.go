@@ -72,9 +72,8 @@ func processNewFile(filePath string) error {
 	// 2. Determine file names
 	baseName := filepath.Base(filePath)
 	outputBaseName := baseName[:len(baseName)-len(".in")]
-	outputFilePath := outputBaseName + ".out"
-	errorFilePath := outputBaseName + ".err"
-
+	outputFilePath := filepath.Join(WatchDir, outputBaseName+".out")
+	errorFilePath := filepath.Join(WatchDir, outputBaseName+".err")
 	// 3. Open file handlers
 	outFile, err := os.OpenFile(outputFilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
@@ -88,24 +87,20 @@ func processNewFile(filePath string) error {
 	}
 	defer errFile.Close()
 
-	// 4. Parse command and arguments to prevent shell injection
-	// Note: This transformation assumes command and arguments are space-separated.
-	// If the original shell logic was required (pipes, complex syntax), 
-	// this change limits functionality but drastically improves security.
-	parts := strings.Fields(command)
-	if len(parts) == 0 {
+	// 4. Execute command via shell to correctly handle arguments and quotes
+	if command == "" {
 		return fmt.Errorf("command string is empty after trimming")
 	}
-
-	executable := parts[0]
-	args := parts[1:]
-
-	// 5. Configure command execution (Direct binary execution)
-	cmd := exec.Command(executable, args...)
 	
+	// Using /bin/sh -c ensures that commands with quoted arguments (like echo "text")
+	// are interpreted correctly, while still preventing arbitrary code execution 
+	// outside of the command string itself.
+	shell := "/bin/sh"
+	shArgs := []string{"-c", command}
+	cmd := exec.Command(shell, shArgs...)
+
 	// Pass current environment
 	cmd.Env = os.Environ()
-
 	// Capture combined output to STDOUT/STDERR and pipe to both console and file
 	cmd.Stdout = io.MultiWriter(os.Stdout, outFile)
 	cmd.Stderr = io.MultiWriter(os.Stdout, errFile)
