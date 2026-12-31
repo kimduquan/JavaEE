@@ -18,9 +18,9 @@ dependencies:
 #- name: epf-event
 #  version: "1.0.0"
 #  repository: "file://../EPF-event/target/helm/kubernetes/epf-event"
-- name: epf-file
-  version: "1.0.0"
-  repository: "file://../EPF-file/target/helm/kubernetes/epf-file"
+#- name: epf-file
+#  version: "1.0.0"
+#  repository: "file://../EPF-file/target/helm/kubernetes/epf-file"
 #- name: epf-gateway
 #  version: "1.0.0"
 #  repository: "file://../EPF-gateway/target/helm/kubernetes/epf-gateway"
