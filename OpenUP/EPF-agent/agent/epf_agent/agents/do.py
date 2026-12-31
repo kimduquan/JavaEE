@@ -10,7 +10,7 @@ from langchain.agents.middleware.types import (
     AgentState
 )
 
-from backend import EPFAgentBackend
+from backend import EPFAgentBackend, EPFAgentSandboxBackend
 from epf_agent.agents.check import EPFCheckAgent
 from epf_agent.epf_agent import EPFAgent
 from provider import EPFAgentProvider
@@ -43,3 +43,9 @@ class EPFDoAgent(EPFAgent):
                 )
             )
         return middleware
+
+    def get_default_backend(self, context: EPFAgentSessionContext) -> EPFAgentBackend:
+        return EPFAgentSandboxBackend(context=context)
+    
+    def get_permissions(self) -> list[FilesystemPermission]:
+        return []

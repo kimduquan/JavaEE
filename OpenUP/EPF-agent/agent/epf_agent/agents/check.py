@@ -2,16 +2,18 @@ from typing import Any, Callable, Mapping
 from deepagents.middleware import RubricEvaluation, RubricState
 from fastmcp import Skill
 from langchain.chat_models import BaseChatModel
+from langchain.messages import AnyMessage
 from langchain.tools import BaseTool
 from mcp_types import GetPromptResult, Prompt
 
-from backend import EPFAgentBackend
+from backend import EPFAgentBackend, EPFAgentSandboxBackend
 from epf_agent.epf_agent import EPFAgent, EPFSubAgent
 from provider import EPFAgentProvider
 from session import EPFAgentSessionContext
 
 
 class EPFCheckGrader(EPFSubAgent):
+    prepare_messages: Callable[[list[AnyMessage]], list[AnyMessage]] | None = None
     build_state: Callable[[RubricState, int], Mapping[str, Any]] | None = None
     max_iterations: int = 3
     on_evaluation: Callable[[RubricEvaluation], None] | None = None
@@ -30,3 +32,9 @@ class EPFCheckAgent(EPFAgent):
         grader: EPFCheckGrader = EPFCheckGrader(model=model)
         grader.tools = [self._read_todos_tool]
         return grader
+
+    def get_permissions(self) -> list[FilesystemPermission]:
+        return []
+
+    def get_default_backend(self, context: EPFAgentSessionContext) -> EPFAgentBackend:
+        return EPFAgentSandboxBackend(context=context)

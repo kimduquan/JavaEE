@@ -5,7 +5,6 @@ from deepagents_acp.server import AgentSessionContext
 from fastmcp.skills.skill import Skill
 from langchain.agents import AgentState
 from langchain.chat_models import BaseChatModel
-from langchain.messages import AnyMessage
 from langchain.tools import ToolRuntime
 from langchain_core.tools.base import BaseTool
 from langchain_core.tools import StructuredTool
@@ -53,7 +52,10 @@ class EPFAgent(EPFBaseAgent):
         ]
         self._interrupt_on: dict[str, bool | InterruptOnConfig] = {}
         self._memory: list[str] = [AGENT_MEMORY_FILE, "/" + self._name.upper() + ".md"]
-        self._permissions: list[FilesystemPermission] = [FilesystemPermission(operations=["write"],paths=["/.agents/**"],mode="deny")]
+        self._permissions: list[FilesystemPermission] = [
+            FilesystemPermission(operations=["write"],paths=["/.agents/**"],mode="deny"),
+            FilesystemPermission(operations=["read","write"],paths=["/.tmp/**"],mode="deny")
+            ]
         self._mcp_skills: List[Skill] = []
         for skill in skills:
             self._mcp_skills.append(skill)
@@ -110,6 +112,7 @@ class EPFAgent(EPFBaseAgent):
         if context.session_context.mode == self._mode.id:
             for file_mutation_tool in _FILE_MUTATION_TOOLS:
                 interrupt_on[file_mutation_tool] = True
+            interrupt_on["execute"] = True
         return interrupt_on
 
     def read_skills(self, session_context: AgentSessionContext) -> List[str]:
@@ -133,14 +136,11 @@ class EPFAgent(EPFBaseAgent):
     def get_response_format(self) -> ResponseFormat[EPFAgentResponse]:
         return AutoStrategy(schema=EPFAgentResponse)
 
-    def get_backend(self, context: EPFAgentSessionContext, default: EPFAgentBackend) -> EPFAgentBackend:
-        return CompositeBackend(default=default, routes={})
-
     def create_session(self, context: EPFAgentSessionContext) -> CompiledStateGraph:
         model: BaseChatModel = self.get_model(model=context.session_context.model)
         system_prompt = self.get_system_prompt()
         provider: EPFAgentProvider = self.get_provider()
-        agent_backend: EPFAgentBackend = EPFAgentBackend(context=context)
+        agent_backend: EPFAgentBackend = self.get_default_backend(context=context)
         backend: BackendProtocol = self.get_backend(context=context, default=agent_backend)
         tools: list[BaseTool] = self.get_tools(context=context, backend=agent_backend)
         subagents: list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None = self.create_sub_agents(context=context, backend=agent_backend)
@@ -249,7 +249,6 @@ class EPFSubAgent:
     middleware: Sequence[AgentMiddleware[Any, Any, Any]] | None = None
     context_schema: type[Any] | None = None
     state_schema: type[AgentState[Any]] | None = None
-    prepare_messages: Callable[[list[AnyMessage]], list[AnyMessage]] | None = None
 
     def __init__(self, model: BaseChatModel):
         self.model = model

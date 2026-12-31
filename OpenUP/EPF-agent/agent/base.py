@@ -1,5 +1,6 @@
 from typing import Any, List, Literal
 from deepagents import AsyncSubAgent, CompiledSubAgent, SubAgent
+from deepagents.backends import BackendProtocol, CompositeBackend
 from fastmcp import Skill
 from langchain.chat_models import BaseChatModel
 from langchain.messages import SystemMessage
@@ -64,6 +65,12 @@ class EPFBaseAgent:
 
     def get_tools(self) -> list[BaseTool]:
         return self._tools
+
+    def get_default_backend(self, context: EPFAgentSessionContext) -> EPFAgentBackend:
+        return EPFAgentBackend(context=context)
+
+    def get_backend(self, context: EPFAgentSessionContext, default: EPFAgentBackend) -> BackendProtocol:
+        return CompositeBackend(default=default, routes={})
 
     def create_sub_agents(self, context: EPFAgentSessionContext, backend: EPFAgentBackend) -> list[SubAgent | CompiledSubAgent | AsyncSubAgent] | None:
         return None
