@@ -17,18 +17,18 @@ func main() {
 	flag.Parse()
 
 	if err := setupWatcher(*watchDir); err != nil {
-		log.Fatalf("Setup failed: %v", err)
+		os.Exit(1)
 	}
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
-		log.Fatalf("Error creating watcher: %v", err)
+		os.Exit(1)
 	}
 	defer watcher.Close()
 
 	err = watcher.Add(*watchDir)
 	if err != nil {
-		log.Fatalf("Error adding watcher to directory %s: %v", *watchDir, err)
+		os.Exit(1)
 	}
 
 	for {
@@ -40,10 +40,9 @@ func main() {
 
 			// Rule 1: Only process files with extension .in
 			if event.Op&fsnotify.Create == fsnotify.Create && strings.HasSuffix(event.Name, ".in") {
-				// Minimal logging: only announce the trigger
-				fmt.Printf("Command detected from: %s\n", filepath.Base(event.Name))
+				// Do not announce trigger
 				if err := processNewFile(event.Name); err != nil {
-					log.Printf("Command execution failed: %v", err)
+					// Command execution failed, exit silently
 				}
 			}
 
@@ -51,10 +50,9 @@ func main() {
 			if !ok {
 				return
 			}
-			log.Printf("Watcher error: %v", err)
+			// Watcher error, exit silently
 		}
 	}
-}
 
 func setupWatcher(dir string) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
