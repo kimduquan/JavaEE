@@ -64,7 +64,7 @@ func processNewFile(filePath string, watchDir string) error {
 
 	// 5. Run command
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("command execution failed: %w", err)
+		fmt.Errorf("command execution failed: %w", err)
 	}
 	// 6. Capture exit code
 	exitCode := cmd.ProcessState.ExitCode()
@@ -72,9 +72,6 @@ func processNewFile(filePath string, watchDir string) error {
 	// 7. Write exit code to respective files
 	if err := appendToFile(outputFilePath, fmt.Sprintf("\n%d", exitCode)); err != nil {
 		return fmt.Errorf("failed to update out file: %w", err)
-	}
-	if err := appendToFile(errorFilePath, fmt.Sprintf("\n%d", exitCode)); err != nil {
-		return fmt.Errorf("failed to update err file: %w", err)
 	}
 
 	// 8. Cleanup: Remove the input file

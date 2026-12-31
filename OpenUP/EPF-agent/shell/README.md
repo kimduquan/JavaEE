@@ -2,12 +2,14 @@
 
 A high-performance, environment-aware command execution service written in Golang. EPF-Shell is designed to be a silent, efficient worker that monitors a specific directory, processes command files, and reports the final state of the execution without custom operational logging.
 
-## ⚙️ Core Requirements & Behavior
+**Core Requirements & Behavior**
 
 - **Language**: Golang
+- **Cross-Platform Support**: Now supports **Windows** and all **Unix-like operating systems** (e.g., Linux, macOS).
 - **Watch Directory**: `./tmp`
 - **Input Trigger**: Detect creation of files ending in `.in` in the watch directory.
-- **Process**: The entire content of the `.in` file is executed as a shell command.
+- **Process**: The entire content of the `.in` file is executed as a shell command using the appropriate system shell (`cmd.exe` on Windows, `/bin/sh` on Unix).
+- **Robust Execution**: Commands containing quoted arguments (e.g., `echo "this is a test"`) are now executed correctly by using the system's native shell, which ensures proper argument parsing.
 - **Environment**: Inherits the full environment variables of the process that launched EPF-Shell, ensuring external commands function as they would in a user's typical shell session.
 
 ### 🖥️ Output & Reporting
