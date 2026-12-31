@@ -10,70 +10,22 @@ import (
 	"strings"
 	"github.com/fsnotify/fsnotify"
 )
-const WatchDir = "./.tmp"
-
-func main() {
-	watchDir := flag.String("watch-dir", "./.tmp", "The directory to watch for .in files.")
-	flag.Parse()
-
-	if err := setupWatcher(*watchDir); err != nil {
-		os.Exit(1)
-	}
-
-	watcher, err := fsnotify.NewWatcher()
-	if err != nil {
-		os.Exit(1)
-	}
-	defer watcher.Close()
-
-	err = watcher.Add(*watchDir)
-	if err != nil {
-		os.Exit(1)
-	}
-
-	for {
-		select {
-		case event, ok := <-watcher.Events:
-			if !ok {
-				return
-			}
-
-			// Rule 1: Only process files with extension .in
-			if event.Op&fsnotify.Create == fsnotify.Create && strings.HasSuffix(event.Name, ".in") {
-				// Do not announce trigger
-				if err := processNewFile(event.Name); err != nil {
-					// Command execution failed, exit silently
-				}
-			}
-
-		case _, ok := <-watcher.Errors:
-			if !ok {
-				return
-			}
-			// Watcher error, exit silently
-		}
-	}
-}
-func setupWatcher(dir string) error {
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("failed to create watch directory %s: %w", dir, err)
-	}
-	return nil
-}
 
 // processNewFile handles command execution with environment passthrough.
-func processNewFile(filePath string) error {
+// It now accepts watchDir to fix the scope error.
+func processNewFile(filePath string, watchDir string) error {
 	// 1. Read command from .in file
 	command := ""
 	if err := readCommandFromFile(filePath, &command); err != nil {
 		return err
 	}
 
-	// 2. Determine file names
+	// 2. Determine file names, using the passed watchDir argument
 	baseName := filepath.Base(filePath)
 	outputBaseName := baseName[:len(baseName)-len(".in")]
-	outputFilePath := filepath.Join(WatchDir, outputBaseName+".out")
-	errorFilePath := filepath.Join(WatchDir, outputBaseName+".err")
+	outputFilePath := filepath.Join(watchDir, outputBaseName+".out")
+	errorFilePath := filepath.Join(watchDir, outputBaseName+".err")
+
 	// 3. Open file handlers
 	outFile, err := os.OpenFile(outputFilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
@@ -91,21 +43,21 @@ func processNewFile(filePath string) error {
 	if command == "" {
 		return fmt.Errorf("command string is empty after trimming")
 	}
-	
-	// Using /bin/sh -c ensures that commands with quoted arguments (like echo "text")
-	// are interpreted correctly, while still preventing arbitrary code execution 
-	// outside of the command string itself.
+
+	// Use /bin/sh -c for general command execution which correctly handles quoted arguments
+	// This works on most Unix-like systems (Linux, macOS) and is the best portable shell strategy.
 	shell := "/bin/sh"
 	shArgs := []string{"-c", command}
 	cmd := exec.Command(shell, shArgs...)
 
 	// Pass current environment
 	cmd.Env = os.Environ()
+
 	// Capture combined output to STDOUT/STDERR and pipe to both console and file
 	cmd.Stdout = io.MultiWriter(os.Stdout, outFile)
 	cmd.Stderr = io.MultiWriter(os.Stdout, errFile)
 
-	// 6. Run command
+	// 5. Run command
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("command execution failed: %w", err)
 	}
@@ -152,4 +104,55 @@ func appendToFile(filePath string, content string) error {
 	defer f.Close()
 	_, err = f.WriteString(content)
 	return err
+}
+
+func setupWatcher(dir string) error {
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return fmt.Errorf("failed to create watch directory %s: %w", dir, err)
+	}
+	return nil
+}
+
+func main() {
+	watchDirPtr := flag.String("watch-dir", "./.tmp", "The directory to watch for .in files.")
+	watchDir := *watchDirPtr // Retrieve the actual string value
+	flag.Parse()
+
+	if err := setupWatcher(watchDir); err != nil {
+		os.Exit(1)
+	}
+
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		os.Exit(1)
+	}
+	defer watcher.Close()
+
+	err = watcher.Add(watchDir)
+	if err != nil {
+		os.Exit(1)
+	}
+
+	for {
+		select {
+		case event, ok := <-watcher.Events:
+			if !ok {
+				return
+			}
+
+			// Rule 1: Only process files with extension .in
+			if event.Op&fsnotify.Create == fsnotify.Create && strings.HasSuffix(event.Name, ".in") {
+				// Pass watchDir as a string argument to the function
+				if err := processNewFile(event.Name, watchDir); err != nil {
+					// Command execution failed, exit silently
+				}
+			}
+
+		case _, ok := <-watcher.Errors:
+			if !ok {
+				return
+			}
+			// Watcher error, exit silently
+		}
+	}
 }
