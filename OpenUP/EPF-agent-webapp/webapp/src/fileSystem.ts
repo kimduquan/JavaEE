@@ -500,7 +500,7 @@ async function handleDeleteMethod(path: string): Promise<void> {
         }
         else{
             for await(const name of workspace.handle.keys()){
-                workspace.handle.removeEntry(name, {recursive: true});
+                await workspace.handle.removeEntry(name, {recursive: true});
             }
             return;
         }
@@ -766,7 +766,7 @@ async function handleUploadFileMethod(path: string, content: string): Promise<vo
         if(directoryHandle){
             const fileHandle = await directoryHandle.getFileHandle(fileName, {create: true});
             const writable = await fileHandle.createWritable();
-            (await writable).write(content).finally(() => writable.close());
+            await writable.write(content).finally(() => writable.close());
         }
     }
 }
@@ -790,7 +790,7 @@ async function handleWriteFileMethod(path: string, content: string): Promise<voi
         if(directoryHandle){
             const fileHandle = await directoryHandle.getFileHandle(fileName, {create: true});
             const writable = await fileHandle.createWritable();
-            return await writable.write(content).finally(() => writable.close());
+            await writable.write(content).finally(() => writable.close());
         }
     }
     throw new Error("Path '" + pathSegments.slice(1).join("/") + "' not found.");
