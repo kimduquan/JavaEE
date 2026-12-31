@@ -4,16 +4,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"github.com/fsnotify/fsnotify"
 )
-const WatchDir = "./tmp"
+const WatchDir = "./.tmp"
 
 func main() {
-	watchDir := flag.String("watch-dir", "./tmp", "The directory to watch for .in files.")
+	watchDir := flag.String("watch-dir", "./.tmp", "The directory to watch for .in files.")
 	flag.Parse()
 
 	if err := setupWatcher(*watchDir); err != nil {
@@ -46,14 +46,14 @@ func main() {
 				}
 			}
 
-		case err, ok := <-watcher.Errors:
+		case _, ok := <-watcher.Errors:
 			if !ok {
 				return
 			}
 			// Watcher error, exit silently
 		}
 	}
-
+}
 func setupWatcher(dir string) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("failed to create watch directory %s: %w", dir, err)
@@ -101,7 +101,7 @@ func processNewFile(filePath string) error {
 	args := parts[1:]
 
 	// 5. Configure command execution (Direct binary execution)
-	cmd := exec.NewCmd(executable, args...)
+	cmd := exec.Command(executable, args...)
 	
 	// Pass current environment
 	cmd.Env = os.Environ()
