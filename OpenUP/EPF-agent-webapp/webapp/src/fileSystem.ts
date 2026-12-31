@@ -808,9 +808,9 @@ async function handleExecuteCommandMethod(path: string, params: Map<string, stri
         const tempDir: FileSystemDirectoryHandle = await workspace.handle.getDirectoryHandle(".tmp");
         if(tempDir){
             const timestamp: number = Date.now();
-            const inputFileName = "" + timestamp;
-            const outputFileName = "out-" + timestamp;
-            const errorFileName = "err-" + timestamp;
+            const inputFileName = "" + timestamp + ".in";
+            const outputFileName = "" + timestamp + ".out";
+            const errorFileName = "" + timestamp + ".err";
             const inputFileHandle = await tempDir.getFileHandle(inputFileName, {create: true});
             const writable = await inputFileHandle.createWritable({keepExistingData:true});
             await writable.write(command).finally(() => writable.close());
@@ -830,12 +830,12 @@ async function handleExecuteCommandMethod(path: string, params: Map<string, stri
                         const outputFileHandle = await tempDir.getFileHandle(outputFileName);
                         const outputFile = await outputFileHandle.getFile();
                         const output = await outputFile.text();
-                        const index = output.indexOf("\n");
+                        const index = output.lastIndexOf("\n");
                         const errorFileHandle = await tempDir.getFileHandle(errorFileName);
                         const errorFile = await errorFileHandle.getFile();
                         const error = await errorFile.text();
-                        const exitCode = parseInt(output.slice(0, index).trim());
-                        const result: ExecuteResult = {output:output.slice(index + 1) + error, exit_code:exitCode};
+                        const exitCode = parseInt(output.slice(index + 1).trim());
+                        const result: ExecuteResult = {output:output.slice(0, index) + error, exit_code:exitCode};
                         await tempDir.removeEntry(outputFileName);
                         await tempDir.removeEntry(errorFileName);
                         return result;
@@ -851,7 +851,9 @@ async function handleExecuteCommandMethod(path: string, params: Map<string, stri
                 prevTime = Date.now();
                 await sleep(200);
             }
-            await tempDir.removeEntry(inputFileName);
+            if(!inputDone){
+                await tempDir.removeEntry(inputFileName);
+            }
         }
     }
     throw new Error("Path '" + path + "' not found.");
