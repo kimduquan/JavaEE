@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime" // Needed for GOOS detection
 	"strings"
 	"github.com/fsnotify/fsnotify"
 )
@@ -39,16 +40,20 @@ func processNewFile(filePath string, watchDir string) error {
 	}
 	defer errFile.Close()
 
-	// 4. Execute command via shell to correctly handle arguments and quotes
+	// 4. Execute command via appropriate shell to correctly handle arguments and quotes
 	if command == "" {
 		return fmt.Errorf("command string is empty after trimming")
 	}
 
-	// Use /bin/sh -c for general command execution which correctly handles quoted arguments
-	// This works on most Unix-like systems (Linux, macOS) and is the best portable shell strategy.
-	shell := "/bin/sh"
-	shArgs := []string{"-c", command}
-	cmd := exec.Command(shell, shArgs...)
+	var cmd *exec.Cmd
+
+	if runtime.GOOS == "windows" {
+		// Use cmd.exe /C for Windows command execution
+		cmd = exec.Command("cmd.exe", "/C", command)
+	} else {
+		// Use /bin/sh -c for Unix-like systems to correctly handle quoting
+		cmd = exec.Command("/bin/sh", "-c", command)
+	}
 
 	// Pass current environment
 	cmd.Env = os.Environ()
