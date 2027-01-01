@@ -42,5 +42,6 @@ async def create_agent_provider(redis_saver: AsyncRedisSaver, redis_store: Async
     redis_cache = RedisCache(redis=redis)
     return EPFAgentProvider(checkpointer=redis_saver, store=redis_store, cache=redis_cache, search_tools=search_tools)
 
-def create_local_agent_provider() -> EPFAgentProvider:
-    return EPFAgentProvider(checkpointer=InMemorySaver(), store=InMemoryStore(), cache=InMemoryCache(), search_tools=[])
+async def create_local_agent_provider(search_mcp: MCPAdapter) -> EPFAgentProvider:
+    search_tools: list[BaseTool] = await list_tools(mcp=search_mcp)
+    return EPFAgentProvider(checkpointer=InMemorySaver(), store=InMemoryStore(), cache=InMemoryCache(), search_tools=search_tools)

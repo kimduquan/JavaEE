@@ -65,19 +65,19 @@ async def main() -> None:
         )
     async with MCPAdapter(MCP_SERVER_URL) as mcp:
         async with MCPAdapter(CODE_MCP_SERVER_URL) as code_mcp:
-            if REDIS_ENABLE:
-                async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
-                    async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
-                        async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
+            async with MCPAdapter(SEARCH_MCP_SERVER_URL) as search_mcp:
+                if REDIS_ENABLE:
+                    async with AsyncRedisSaver.from_conn_string(REDIS_CONNECTION_STRING) as redis_saver:
+                        async with AsyncRedisStore.from_conn_string(REDIS_CONNECTION_STRING) as redis_store:
                             provider = await create_agent_provider(redis_saver=redis_saver, redis_store=redis_store, connection_string=REDIS_CONNECTION_STRING, search_mcp=search_mcp)
                             agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
                             code_agent_factory = await create_code_agent_factory(mcp=code_mcp, provider=provider)
                             await serve_agent_server(agent_factory=agent_factory, code_agent_factory=code_agent_factory)
-            else:
-                provider = create_local_agent_provider()
-                agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
-                code_agent_factory = await create_code_agent_factory(mcp=code_mcp, provider=provider)
-                await serve_agent_server(agent_factory=agent_factory, code_agent_factory=code_agent_factory)
+                else:
+                    provider = await create_local_agent_provider(search_mcp=search_mcp)
+                    agent_factory = await create_agent_factory(mcp=mcp, provider=provider)
+                    code_agent_factory = await create_code_agent_factory(mcp=code_mcp, provider=provider)
+                    await serve_agent_server(agent_factory=agent_factory, code_agent_factory=code_agent_factory)
 
 if __name__ == "__main__":
     asyncio.run(main())
