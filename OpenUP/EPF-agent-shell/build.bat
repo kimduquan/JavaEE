@@ -1,2 +1,2 @@
 call go get github.com/fsnotify/fsnotify
-call go build -o terminal.exe .
+call go build -o epf-shell.exe .
