@@ -2,6 +2,7 @@
 # https://raw.githubusercontent.com/searxng/searxng/master/container/.env.example
 # https://github.com/searxng/searxng/blob/master/searx/settings.yml
 . ../env.sh ../
+cp settings.yml src/main/jib/etc/searxng/
 mvn clean package -U
 SEARXNG_IMAGE="searxng/searxng:latest"
 ../secret.sh searxng
