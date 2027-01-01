@@ -352,7 +352,7 @@ cephClusterSpec:
         memory: "1Mi"
     osd:
       limits:
-        memory: "2Gi"
+        memory: "3Gi"
       requests:
         cpu: "1m"
         memory: "1Mi"
