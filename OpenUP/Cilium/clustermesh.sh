@@ -12,17 +12,17 @@ sudo ip route replace 10.1.0.0/16 via $EPF_CLUSTER_CONTROL_PLANE_IP dev eth0
 #kubectl --kubeconfig="$EPF_CLUSTER_KUBE_CONFIG" rollout restart deploy/clustermesh-apiserver ds/cilium -n kube-system
 #cilium clustermesh --kubeconfig="$EPF_MANAGEMENT_KUBE_CONFIG" status
 #cilium clustermesh --kubeconfig="$EPF_CLUSTER_KUBE_CONFIG" status
-#sudo microk8s kubectl patch subnet ovn-default --type='merge' -p '
-#{
-#  "spec": {
-#    "natOutgoingPolicyRules": [
-#      {
-#        "match": {
-#          "srcIPs": "10.1.0.0/16",
-#          "dstIPs": "192.168.1.0/24"
-#        },
-#        "action": "forward"
-#      }
-#    ]
-#  }
-#}'
+sudo microk8s kubectl patch subnet ovn-default --type='merge' -p '
+{
+  "spec": {
+    "natOutgoingPolicyRules": [
+      {
+        "match": {
+          "srcIPs": "10.1.0.0/16",
+          "dstIPs": "192.168.1.0/24"
+        },
+        "action": "forward"
+      }
+    ]
+  }
+}'
