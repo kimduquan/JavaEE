@@ -468,10 +468,7 @@ cephClusterSpec:
       mgr:
         disabled: false
       osd:
-        initialDelaySeconds: 40
-        periodSeconds: 30
-        timeoutSeconds: 20
-        failureThreshold: 10
+        disabled: true
 
 ingress:
   # -- Enable an ingress for the ceph-dashboard
